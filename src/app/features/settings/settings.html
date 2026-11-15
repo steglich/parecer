@@ -1,0 +1,9 @@
+<h1>Configurações</h1>
+
+<section class="diagnostico">
+  <h2>Diagnóstico</h2>
+  <button type="button" (click)="testarIpc()">Testar IPC</button>
+  @if (resposta()) {
+    <p class="resposta">{{ resposta() }}</p>
+  }
+</section>

@@ -1,0 +1,11 @@
+<div class="shell">
+  <nav class="menu" aria-label="Menu principal">
+    <h1 class="marca">Parecer</h1>
+    <a routerLink="/" routerLinkActive="ativo" [routerLinkActiveOptions]="{ exact: true }">Pesquisa</a>
+    <a routerLink="/historico" routerLinkActive="ativo">Histórico</a>
+    <a routerLink="/configuracoes" routerLinkActive="ativo">Configurações</a>
+  </nav>
+  <main class="conteudo">
+    <router-outlet />
+  </main>
+</div>
