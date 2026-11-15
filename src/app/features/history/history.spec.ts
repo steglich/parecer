@@ -1,21 +1,33 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { Backend } from '../../core/backend';
+import { HistoryItem } from '../../core/models';
 import { History } from './history';
 
+async function render(items: HistoryItem[]): Promise<HTMLElement> {
+  TestBed.configureTestingModule({
+    imports: [History],
+    providers: [provideRouter([]), { provide: Backend, useValue: { listHistory: async () => items } }],
+  });
+  const fixture = TestBed.createComponent(History);
+  await fixture.whenStable();
+  fixture.detectChanges();
+  return fixture.nativeElement as HTMLElement;
+}
+
 describe('History', () => {
-  let component: History;
-  let fixture: ComponentFixture<History>;
-
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [History],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(History);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+  it('lista vazia', async () => {
+    expect((await render([])).textContent).toContain('Nenhuma pesquisa ainda');
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('mostra as linhas', async () => {
+    const el = await render([
+      { id: 2, ticker: 'PETR4', assetType: 'acao', question: 'q'.repeat(100), aiStatus: 'not_configured', createdAt: '2026-11-15T17:30:00Z' },
+    ]);
+    const text = el.textContent ?? '';
+    expect(text).toContain('PETR4');
+    expect(text).toContain('IA não configurada');
+    expect(text).toContain('q'.repeat(80) + '…');
+    expect(el.querySelector('a')?.getAttribute('href')).toContain('/historico/2');
   });
 });

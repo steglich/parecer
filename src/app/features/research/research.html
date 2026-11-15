@@ -1,1 +1,85 @@
 <h1>Pesquisa</h1>
+
+<form class="formulario" (ngSubmit)="submit()">
+  <div class="linha">
+    <label class="codigo">
+      Código do ativo
+      <input
+        #tickerInput
+        type="text"
+        name="ticker"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="PETR4"
+        [ngModel]="ticker()"
+        (ngModelChange)="setTicker($event)"
+      />
+    </label>
+    <label class="tipo">
+      Tipo
+      <select name="assetType" [ngModel]="assetType()" (ngModelChange)="assetType.set($event)">
+        @for (t of types; track t.label) {
+          <option [ngValue]="t.value">{{ t.label }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  <label>
+    Pergunta (opcional)
+    <textarea
+      name="question"
+      rows="3"
+      maxlength="500"
+      [ngModel]="question()"
+      (ngModelChange)="question.set($event)"
+    ></textarea>
+  </label>
+
+  <div class="anexos">
+    <button type="button" (click)="attach()" [disabled]="pdfPaths().length >= maxPdfs || store.running()">
+      Anexar PDF
+    </button>
+    @if (pdfPaths().length) {
+      <ul>
+        @for (p of pdfPaths(); track p) {
+          <li>
+            <span>{{ fileName(p) }}</span>
+            <button type="button" class="pequeno" (click)="remove(p)" [disabled]="store.running()">Remover</button>
+          </li>
+        }
+      </ul>
+      <p class="ajuda">O texto dos PDFs anexados é enviado ao provedor de IA configurado.</p>
+    }
+  </div>
+
+  <label class="caixa">
+    <input type="checkbox" name="forceRefresh" [ngModel]="forceRefresh()" (ngModelChange)="forceRefresh.set($event)" />
+    Atualizar dados
+  </label>
+
+  <div class="acoes">
+    @if (store.running()) {
+      <button type="button" class="principal" (click)="cancel()">Cancelar</button>
+    } @else {
+      <button type="submit" class="principal" [disabled]="!ticker().trim()">Pesquisar</button>
+    }
+  </div>
+</form>
+
+<section class="resultado" aria-live="polite">
+  @if (store.running() && stageLabel()) {
+    <p class="etapa">{{ stageLabel() }}</p>
+  }
+  @if (store.error(); as e) {
+    <p class="erro" role="alert">{{ e.message }}</p>
+  }
+  @if (store.dataset(); as ds) {
+    <app-result-view
+      [dataset]="ds"
+      [analysisText]="store.analysisText()"
+      [aiStatus]="store.result()?.aiStatus ?? null"
+      [aiError]="store.result()?.aiError ?? null"
+    />
+  }
+</section>

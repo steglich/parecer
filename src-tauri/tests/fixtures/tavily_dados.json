@@ -1,0 +1,42 @@
+{
+  "query": "PETR4 ação cotação hoje P/L dividend yield balanço",
+  "results": [
+    {
+      "title": "PETR4: cotação e indicadores",
+      "url": "https://www.exemplo.com.br/acoes/petr4",
+      "content": "Cotação de PETR4 hoje: R$ 45,30 [...] P/L de 4,16 [...] dividend yield de 12,3%",
+      "score": 0.89,
+      "published_date": "Mon, 09 Nov 2026 12:00:00 GMT"
+    },
+    {
+      "title": "Resultado 2",
+      "url": "https://indicadores.exemplo.com/petr4",
+      "content": "Trecho 2 sobre PETR4 [...] P/L de 4,2",
+      "score": 0.88,
+      "published_date": "Tue, 10 Nov 2026 09:00:00 GMT"
+    },
+    {
+      "title": "Resultado 3",
+      "url": "https://www.outro-site.com.br/petr4/balanco",
+      "content": "Trecho 3 sobre PETR4 [...] P/L de 4,3",
+      "score": 0.87,
+      "published_date": null
+    },
+    {
+      "title": "Resultado 4",
+      "url": "https://blog.exemplo.org/petrobras-resultados",
+      "content": "Trecho 4 sobre PETR4 [...] P/L de 4,4",
+      "score": 0.86,
+      "published_date": "2026-11-05"
+    },
+    {
+      "title": "Resultado 5",
+      "url": "https://dados.exemplo.net/petr4",
+      "content": "Trecho 5 sobre PETR4 [...] P/L de 4,5",
+      "score": 0.85,
+      "published_date": "Wed, 11 Nov 2026 15:30:00 GMT"
+    }
+  ],
+  "response_time": 1.42,
+  "request_id": "fixture-dados"
+}

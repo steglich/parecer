@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ask } from '@tauri-apps/plugin-dialog';
 import { Backend } from '../../core/backend';
 import { AppError, SecretKind, Settings as SettingsModel, SettingsView } from '../../core/models';
 
@@ -27,6 +28,7 @@ export class Settings implements OnInit {
   });
   protected readonly view = signal<SettingsView | null>(null);
   protected readonly avisoProvedor = signal<Aviso>(null);
+  protected readonly avisoDados = signal<Aviso>(null);
   protected readonly avisoChave = signal<Record<SecretKind, Aviso>>({
     ai_api_key: null,
     search_api_key: null,
@@ -104,6 +106,23 @@ export class Settings implements OnInit {
       this.view.set(await this.backend.deleteSecret(kind));
     } catch (e) {
       this.avisarChave(kind, { tipo: 'erro', texto: mensagem(e) });
+    }
+  }
+
+  protected async limparDados(): Promise<void> {
+    this.avisoDados.set(null);
+    const ok = await ask('Apagar o cache e todo o histórico de pesquisas? As configurações e as chaves continuam gravadas.', {
+      title: 'Limpar cache e histórico',
+      kind: 'warning',
+      okLabel: 'Apagar',
+      cancelLabel: 'Cancelar',
+    });
+    if (!ok) return;
+    try {
+      await this.backend.clearLocalData();
+      this.avisoDados.set({ tipo: 'ok', texto: 'Cache e histórico apagados' });
+    } catch (e) {
+      this.avisoDados.set({ tipo: 'erro', texto: mensagem(e) });
     }
   }
 

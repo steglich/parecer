@@ -1,0 +1,36 @@
+{
+  "query": "sujo",
+  "results": [
+    {
+      "title": "Sem url",
+      "content": "texto",
+      "published_date": null
+    },
+    {
+      "title": "Conteúdo vazio",
+      "url": "https://exemplo.com/vazio",
+      "content": "   ",
+      "published_date": null
+    },
+    {
+      "title": "Duplicada",
+      "url": "https://www.duplicada.com/a",
+      "content": "primeira",
+      "published_date": null
+    },
+    {
+      "title": "Duplicada de novo",
+      "url": "https://www.duplicada.com/a",
+      "content": "segunda",
+      "published_date": null
+    },
+    {
+      "title": "Longa",
+      "url": "https://longa.com.br/x",
+      "content": "Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. Ação preferencial com distribuição de dividendos e informações sobre a gestão. ",
+      "published_date": "2026-11-01"
+    }
+  ],
+  "response_time": 0.5,
+  "request_id": "fixture-sujo"
+}

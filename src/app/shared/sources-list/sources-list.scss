@@ -1,0 +1,35 @@
+h2 { margin-top: 24px; }
+
+.fontes { list-style: none; margin: 0; padding: 0; }
+
+.fonte {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.num { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tipo { font-size: 0.8rem; padding: 1px 6px; border-radius: 4px; background: var(--cor-hover); }
+.titulo { font-weight: 500; }
+a.titulo { color: var(--cor-destaque); }
+.meta { color: var(--cor-texto-suave); font-size: 0.85rem; }
+
+details { margin-top: 4px; }
+summary { cursor: pointer; color: var(--cor-texto-suave); font-size: 0.85rem; }
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow: auto;
+  padding: 8px;
+  background: var(--cor-menu);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}

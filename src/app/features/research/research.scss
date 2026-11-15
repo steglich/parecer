@@ -1,0 +1,60 @@
+.formulario {
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.linha { display: flex; gap: 12px; flex-wrap: wrap; }
+.codigo { flex: 1 1 200px; }
+.tipo { flex: 0 1 180px; }
+
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 500;
+}
+
+input[type='text'],
+select,
+textarea {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 6px;
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+}
+
+textarea { resize: vertical; }
+
+.caixa {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.anexos {
+  ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+}
+
+.pequeno { padding: 2px 8px; font-size: 0.85rem; }
+.ajuda { margin: 6px 0 0; color: var(--cor-texto-suave); font-size: 0.85rem; }
+
+.principal {
+  background: var(--cor-destaque);
+  color: var(--cor-sobre-destaque);
+  border-color: var(--cor-destaque);
+  font-weight: 600;
+
+  &:hover { filter: brightness(1.08); background: var(--cor-destaque); }
+}
+
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.resultado { margin-top: 24px; max-width: 860px; }
+.etapa { color: var(--cor-texto-suave); }
+.erro { color: #cf222e; }

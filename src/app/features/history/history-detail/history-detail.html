@@ -1,0 +1,10 @@
+<a routerLink="/historico" class="voltar">← Voltar</a>
+
+@if (error()) {
+  <p class="erro" role="alert">{{ error() }}</p>
+}
+
+@if (result(); as r) {
+  <p class="pergunta"><strong>Pergunta:</strong> {{ r.question }}</p>
+  <app-result-view [dataset]="r.dataset" [analysisText]="r.analysisText" [aiStatus]="r.aiStatus" [aiError]="r.aiError" />
+}

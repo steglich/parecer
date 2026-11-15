@@ -1,8 +1,10 @@
 pub mod ai;
+pub mod collector;
 pub mod commands;
 pub mod db;
 pub mod error;
 pub mod models;
+pub mod research;
 pub mod secrets;
 pub mod state;
 
@@ -24,7 +26,7 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(&dir.join("parecer.db"))?;
-            app.manage(AppState::new(conn));
+            app.manage(AppState::new(conn, "https://api.tavily.com"));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -34,6 +36,11 @@ pub fn run() {
             commands::settings::set_secret,
             commands::settings::delete_secret,
             commands::settings::test_ai_connection,
+            commands::research::research_asset,
+            commands::research::cancel_research,
+            commands::history::list_history,
+            commands::history::get_history_item,
+            commands::history::clear_local_data,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

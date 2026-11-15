@@ -1,0 +1,41 @@
+@let ds = dataset();
+@if (ds.stale) {
+  <p class="selo vencido">
+    Dados desatualizados: não foi possível atualizar. Última coleta em {{ formatDateTime(ds.oldestCollectedAt) }}.
+  </p>
+} @else if (ds.fromCache) {
+  <p class="selo">Dados do cache · coleta mais antiga em {{ formatDateTime(ds.oldestCollectedAt) }}</p>
+}
+
+<h2 class="cabecalho">{{ ds.asset.ticker }} · {{ typeLabel(ds.asset.assetType) }}</h2>
+
+@if (aiUnavailable()) {
+  <div class="ia-aviso">
+    <p>A análise por IA não está disponível agora. Veja abaixo as fontes coletadas.</p>
+    @if (aiError(); as e) {
+      <p class="detalhe">{{ e.message }}</p>
+    }
+  </div>
+}
+
+@if (analysisText()) {
+  <article class="analise">
+    @if (statusLabel(); as label) {
+      <p class="situacao">
+        {{ label }}
+        @if (aiError(); as e) {
+          · {{ e.message }}
+        }
+      </p>
+    }
+    <app-markdown-view [text]="analysisText()" />
+  </article>
+  <app-disclaimer />
+} @else if (statusLabel(); as label) {
+  <p class="situacao">{{ label }}</p>
+}
+
+<app-sources-list [sources]="ds.sources" />
+<app-gaps-list [gaps]="ds.gaps" />
+
+<p class="referencia">Data de referência: {{ formatDateTime(ds.queriedAt) }}</p>

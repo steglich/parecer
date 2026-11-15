@@ -15,6 +15,19 @@ pub enum AssetType {
     Outro,
 }
 
+impl AssetType {
+    /// Nome como no JSON (`"acao"`, `"fii"`...).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AssetType::Acao => "acao",
+            AssetType::Fii => "fii",
+            AssetType::Etf => "etf",
+            AssetType::Bdr => "bdr",
+            AssetType::Outro => "outro",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AssetInfo {
@@ -62,6 +75,16 @@ pub struct Gap {
 pub enum SectionKind {
     Data,
     News,
+}
+
+impl SectionKind {
+    /// Nome como no JSON (`"data"`, `"news"`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SectionKind::Data => "data",
+            SectionKind::News => "news",
+        }
+    }
 }
 
 /// Conteúdo de uma entrada do cache.

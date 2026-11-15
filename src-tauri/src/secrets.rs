@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn set_exists_get_delete() {
         // Funciona com ou sem cofre: sem cofre, o valor fica em session_secrets.
-        let state = AppState::for_tests();
+        let state = AppState::for_tests("http://127.0.0.1:9");
         let kind = SecretKind::SearchApiKey;
         let _ = delete(&state, kind);
         let no_vault = !set(&state, kind, "valor-de-teste").unwrap();
@@ -104,7 +104,7 @@ mod tests {
 
     #[test]
     fn valor_vazio_recusado() {
-        let state = AppState::for_tests();
+        let state = AppState::for_tests("http://127.0.0.1:9");
         assert_eq!(set(&state, SecretKind::AiApiKey, "  ").unwrap_err().code, "vault_error");
     }
 }

@@ -1,0 +1,36 @@
+:host { display: block; }
+
+.selo {
+  display: inline-block;
+  margin: 0 0 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--cor-hover);
+  color: var(--cor-texto-suave);
+  font-size: 0.85rem;
+
+  &.vencido {
+    border-radius: 6px;
+    background: #fff8c5;
+    color: #6f5300;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .selo.vencido { background: #3b2e00; color: #f2cc60; }
+}
+
+.cabecalho { margin: 4px 0 12px; font-size: 1.3rem; }
+
+.ia-aviso {
+  padding: 10px 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+
+  p { margin: 0; }
+  .detalhe { margin-top: 4px; color: var(--cor-texto-suave); font-size: 0.9rem; }
+}
+
+.analise { margin-top: 8px; }
+.situacao { margin: 0 0 8px; color: var(--cor-texto-suave); font-weight: 500; }
+.referencia { margin-top: 20px; color: var(--cor-texto-suave); font-size: 0.85rem; }

@@ -1,0 +1,10 @@
+@if (gaps().length) {
+  <section class="lacunas">
+    <h2>Não foi possível coletar</h2>
+    <ul>
+      @for (g of gaps(); track $index) {
+        <li>{{ g.label }}: {{ g.reason }}</li>
+      }
+    </ul>
+  </section>
+}

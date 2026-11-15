@@ -1,6 +1,14 @@
 import { Injectable } from '@angular/core';
-import { invoke } from '@tauri-apps/api/core';
-import { SecretKind, Settings, SettingsView } from './models';
+import { Channel, invoke } from '@tauri-apps/api/core';
+import {
+  AssetType,
+  HistoryItem,
+  ResearchEvent,
+  ResearchResult,
+  SecretKind,
+  Settings,
+  SettingsView,
+} from './models';
 
 /** Único ponto da interface que conversa com o núcleo via IPC. */
 @Injectable({ providedIn: 'root' })
@@ -23,5 +31,41 @@ export class Backend {
 
   testAiConnection(): Promise<void> {
     return invoke<void>('test_ai_connection');
+  }
+
+  researchAsset(
+    ticker: string,
+    assetType: AssetType | null,
+    question: string,
+    pdfPaths: string[],
+    forceRefresh: boolean,
+    onEvent: (event: ResearchEvent) => void,
+  ): Promise<ResearchResult> {
+    const channel = new Channel<ResearchEvent>();
+    channel.onmessage = onEvent;
+    return invoke<ResearchResult>('research_asset', {
+      ticker,
+      assetType,
+      question,
+      pdfPaths,
+      forceRefresh,
+      onEvent: channel,
+    });
+  }
+
+  cancelResearch(): Promise<void> {
+    return invoke<void>('cancel_research');
+  }
+
+  listHistory(limit: number): Promise<HistoryItem[]> {
+    return invoke<HistoryItem[]>('list_history', { limit });
+  }
+
+  getHistoryItem(id: number): Promise<ResearchResult> {
+    return invoke<ResearchResult>('get_history_item', { id });
+  }
+
+  clearLocalData(): Promise<void> {
+    return invoke<void>('clear_local_data');
   }
 }

@@ -67,3 +67,14 @@
   </label>
   <p class="ajuda">A busca usa a Tavily (tavily.com). Crie uma chave gratuita e grave-a no bloco Chaves.</p>
 </section>
+
+<section class="bloco">
+  <h2>Dados locais</h2>
+  <p class="ajuda">Apaga o cache das buscas e o histórico de pesquisas. As configurações e as chaves continuam gravadas.</p>
+  <div class="acoes">
+    <button type="button" (click)="limparDados()">Limpar cache e histórico</button>
+  </div>
+  @if (avisoDados(); as a) {
+    <p class="aviso" [class.erro]="a.tipo === 'erro'">{{ a.texto }}</p>
+  }
+</section>

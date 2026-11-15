@@ -1,0 +1,35 @@
+{
+  "query": "PETR4 notícias",
+  "results": [
+    {
+      "title": "Notícia 1 sobre PETR4",
+      "url": "https://noticias.exemplo.com.br/petr4-1",
+      "content": "Notícia 1: Petrobras anuncia novidades",
+      "score": 0.89,
+      "published_date": "Thu, 11 Nov 2026 08:00:00 GMT"
+    },
+    {
+      "title": "Notícia 2 sobre PETR4",
+      "url": "https://noticias.exemplo.com.br/petr4-2",
+      "content": "Notícia 2: Petrobras anuncia novidades",
+      "score": 0.88,
+      "published_date": "Thu, 12 Nov 2026 08:00:00 GMT"
+    },
+    {
+      "title": "Notícia 3 sobre PETR4",
+      "url": "https://noticias.exemplo.com.br/petr4-3",
+      "content": "Notícia 3: Petrobras anuncia novidades",
+      "score": 0.87,
+      "published_date": "Thu, 13 Nov 2026 08:00:00 GMT"
+    },
+    {
+      "title": "Notícia 4 sobre PETR4",
+      "url": "https://noticias.exemplo.com.br/petr4-4",
+      "content": "Notícia 4: Petrobras anuncia novidades",
+      "score": 0.86,
+      "published_date": "Thu, 14 Nov 2026 08:00:00 GMT"
+    }
+  ],
+  "response_time": 0.8,
+  "request_id": "fixture-noticias"
+}
