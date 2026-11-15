@@ -1,8 +1,48 @@
-.diagnostico {
-  margin-top: 24px;
+.bloco {
+  max-width: 560px;
+  margin-bottom: 24px;
   padding: 16px;
-  border: 1px dashed var(--cor-borda);
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
 }
 
-.resposta { margin: 12px 0 0; font-family: ui-monospace, monospace; }
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+  font-weight: 500;
+}
+
+input {
+  font: inherit;
+  padding: 6px 10px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 6px;
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chave + .chave {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--cor-borda);
+}
+
+.estado,
+.ajuda {
+  color: var(--cor-texto-suave);
+}
+
+.ajuda { margin: 0; font-size: 0.9rem; }
+
+.aviso { margin: 12px 0 0; color: #1a7f37; }
+.aviso.erro { color: #cf222e; }
+
