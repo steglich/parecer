@@ -25,20 +25,99 @@ No WSL2 a janela aparece pelo WSLg.
 
 ## Como pesquisar
 
-1. **O que é preciso.** Uma chave da [Tavily](https://tavily.com) (busca na web; o plano
-   gratuito basta) gravada em Configurações → Chaves, **ou** PDFs anexados à consulta.
-   Sem nenhum dos dois não há fontes para analisar. Para receber a análise por IA, grave
-   também a URL base, o modelo e a chave de um provedor compatível com chat completions.
-2. **Tipos de ativo.** Ação, FII, ETF e BDR. Com o tipo "Automático", o app deduz pelo
-   código: final 3 a 8 é ação, 31 a 39 é BDR, e o final 11 fica como "Tipo não
-   identificado" (pode ser FII, ETF ou unit). Escolha o tipo para uma busca mais precisa.
-3. **PDFs.** No máximo 5 por consulta, de até 20 MB cada. O texto deles é enviado ao
-   provedor de IA configurado.
-4. **PDFs digitalizados não são lidos.** O app não faz OCR: um PDF que é só imagem aparece
-   em "Não foi possível coletar".
+Digite o código do ativo (por exemplo PETR4, MXRF11, BOVA11 ou AAPL), escolha o tipo se
+souber, escreva uma pergunta opcional e clique em "Pesquisar". O app junta as fontes
+encontradas, mostra a análise da IA com citações numeradas e guarda a consulta no Histórico.
 
-Uma consulta sem pergunta gasta 2 buscas na Tavily (3 créditos); com pergunta, 3 buscas
-(5 créditos). Resultados recentes ficam em cache e não gastam créditos.
+Para haver fontes é preciso **uma chave da Tavily ou PDFs anexados**. Sem nenhum dos dois,
+o app não tem o que analisar.
+
+**Tipos de ativo:** Ação, FII, ETF e BDR. Com o tipo "Automático", o app deduz o tipo pelo
+código:
+
+- final 3 a 8: ação;
+- final 31 a 39: BDR;
+- final 11: "Tipo não identificado", porque pode ser FII, ETF ou unit.
+
+Escolha o tipo para uma busca mais precisa.
+
+### Chave da Tavily (busca na web)
+
+1. Crie uma conta gratuita em [tavily.com](https://tavily.com) e copie a chave da API no
+   painel.
+2. No app, abra **Configurações → Chaves**, cole a chave em "Chave da busca na web
+   (Tavily)" e clique em "Gravar chave".
+
+A chave fica no cofre do sistema operacional e nunca é mostrada de volta. Sem cofre (por
+exemplo, no WSL2), ela vale só até fechar o app, e a tela avisa disso.
+
+### Limite do plano gratuito
+
+O plano gratuito da Tavily dá 1.000 créditos por mês. Gasto por consulta:
+
+- **sem pergunta:** 2 buscas, 3 créditos (dados: 2; notícias: 1);
+- **com pergunta:** 3 buscas, 5 créditos.
+
+Resultados recentes ficam em cache e não gastam créditos:
+
+- dados de ações e BDRs: 15 minutos durante o pregão e 12 horas fora dele;
+- dados de FIIs, ETFs e outros: 24 horas;
+- notícias: 30 minutos.
+
+Marque "Atualizar dados" para ignorar o cache. Em Configurações → Busca na web, "Resultados
+por busca" (de 1 a 10) define quantas páginas cada busca traz.
+
+### Provedor de IA
+
+Em **Configurações → Provedor de IA**, informe:
+
+- **URL base** de um provedor compatível com a API de chat completions (por exemplo
+  `https://api.openai.com/v1`);
+- **Modelo**;
+- **Tempo limite** em segundos.
+
+Grave a chave em "Chave da API de IA" e use "Testar conexão" para conferir. Sem IA
+configurada, a pesquisa mostra só as fontes coletadas.
+
+### PDFs anexados
+
+Use "Anexar PDF" na tela de Pesquisa para incluir relatórios gerenciais, fatos relevantes
+ou demonstrações. Limites:
+
+- no máximo **5 PDFs** por consulta, de até **20 MB** cada;
+- **PDFs digitalizados (só imagem) não são lidos**, porque o app não faz OCR. Eles aparecem
+  em "Não foi possível coletar".
+
+**O texto dos PDFs anexados é enviado ao provedor de IA configurado** e fica guardado no
+histórico local.
+
+### Dados locais
+
+Tudo fica na máquina, na pasta de dados do app:
+
+- Linux: `~/.local/share/br.com.parecer.app/`
+- Windows: `%APPDATA%\br.com.parecer.app\`
+- macOS: `~/Library/Application Support/br.com.parecer.app/`
+
+O arquivo `parecer.db` guarda as configurações, o cache das buscas e o histórico. As chaves
+não ficam nele: ficam no cofre do sistema.
+
+Para apagar o cache e o histórico, use **Configurações → Dados locais → "Limpar cache e
+histórico"**. As configurações e as chaves continuam gravadas. Para apagar tudo, feche o
+app e remova a pasta acima.
+
+### Confira os números nas fontes
+
+Os números e fatos vêm de **páginas da web de terceiros** e dos PDFs anexados, e não de
+uma base de cotações conferida. Uma página pode estar desatualizada ou errada, e a IA pode
+interpretar mal um trecho. Cada número na análise traz a fonte entre colchetes, como [1].
+Abra a fonte e confira antes de usar o número.
+
+### Não é recomendação de investimento
+
+O Parecer organiza informação pública e gera um texto de apoio à pesquisa. **Não é
+recomendação de compra, venda ou manutenção de ativos**, nem substitui a análise de um
+profissional habilitado. A IA pode errar ou usar dados desatualizados.
 
 ## Comandos
 

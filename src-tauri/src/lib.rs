@@ -8,12 +8,19 @@ pub mod research;
 pub mod secrets;
 pub mod state;
 
+use std::sync::OnceLock;
+use std::time::Instant;
+
 use tauri::Manager;
 
 use state::AppState;
 
+/// Instante em que `run()` começou, para medir a abertura.
+pub static STARTED_AT: OnceLock<Instant> = OnceLock::new();
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    STARTED_AT.get_or_init(Instant::now);
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -31,6 +38,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::system::ping,
+            commands::system::app_ready,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::set_secret,

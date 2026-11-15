@@ -13,6 +13,10 @@ import {
 /** Único ponto da interface que conversa com o núcleo via IPC. */
 @Injectable({ providedIn: 'root' })
 export class Backend {
+  appReady(): Promise<void> {
+    return invoke<void>('app_ready');
+  }
+
   getSettings(): Promise<SettingsView> {
     return invoke<SettingsView>('get_settings');
   }
