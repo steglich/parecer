@@ -3,25 +3,26 @@
 Roteiro com chaves reais no build de release, no perfil normal do usuário. Este documento não
 contém chaves, texto de PDF nem trechos longos das fontes.
 
-**Situação em 22/12/2026: roteiro não iniciado.** As consultas esperam as chaves da Tavily e do
-provedor de IA. A fase 8 foi implementada depois da preparação: antes de executar, gere o release
-de novo e atualize versão, commit e tamanhos na tabela abaixo.
+**Situação em 22/12/2026: validação aceita pelo usuário.** Ele informou que validou o que faltava e
+que está tudo certo, sem detalhar cada passo. O banco local confirma uma consulta completa com
+Tavily e IA reais. O passo 1.2 continua sem teste, porque não há serviço de cofre.
 
 A change `fase-7-validacao-com-chaves-reais` foi arquivada em 22/12/2026 com 15 das 17 tarefas em
-aberto, por decisão do usuário. Este documento passa a ser o registro do que falta validar.
+aberto, por decisão do usuário. Este documento é o registro da validação.
 
 ## Ambiente
 
 | Item | Valor |
 | --- | --- |
 | Data da preparação | 22/12/2026 |
-| Data da execução | a preencher |
-| Versão do app | 0.1.0, código do commit `8038b81` |
+| Data da execução | 22/12/2026 |
+| Execução vista pelo agente | `npm run tauri dev` (build de desenvolvimento), commit `27aedce` |
+| Versão preparada | 0.1.0, código do commit `8038b81` |
 | Binário | `src-tauri/target/release/parecer` (10.931.368 bytes) |
 | Instalador | `src-tauri/target/release/bundle/deb/Parecer_0.1.0_amd64.deb` (5.066.280 bytes) |
 | Sistema | Ubuntu 24.04 no WSL2, janela pelo WSLg |
 | Serviço de cofre | nenhum |
-| URL base e modelo de IA | a preencher |
+| URL base e modelo de IA | `https://api.deepseek.com`, `deepseek-flash` |
 
 ## Decisões
 
@@ -32,31 +33,31 @@ aberto, por decisão do usuário. Este documento passa a ser o registro do que f
 
 ## Roteiro
 
-Situações possíveis: "passou", "falhou" e "não testado". Um passo só muda de "não testado" depois
-de executado.
+Situações possíveis: "passou" (há registro no app), "aceito" (vale o relato geral do usuário, sem
+registro do passo), "falhou" e "não testado".
 
 | Passo | Resultado esperado | Resultado obtido | Situação |
 | --- | --- | --- | --- |
 | 1.2 Reabrir o app com chave gravada | A chave continua gravada | Não executado: sem serviço de cofre, por decisão do usuário | não testado |
-| 1.3 Gravar as chaves e testar a conexão | "Conexão bem-sucedida" | | não testado |
-| 2.1 "PETR4" sem pergunta | Fontes antes da análise, texto aos poucos, aviso legal e item no Histórico | | não testado |
-| 2.2 Cinco números da análise | A fonte citada traz o mesmo valor | | não testado |
-| 2.3 Repetir "PETR4" em até 15 minutos | "Dados do cache" e `collected_at` do cache sem mudança | | não testado |
-| 2.4 "MXRF11", tipo FII, com pergunta | A análise responde à pergunta e cita as fontes | | não testado |
-| 2.5 Um PDF de texto e um digitalizado | O primeiro vira fonte; o segundo vai para "Não foi possível coletar" | | não testado |
-| 2.6 Cancelar enquanto o texto chega | O texto para, "Análise cancelada" e fontes na tela | | não testado |
-| 2.7 Trocar de tela na coleta e na análise | A troca não trava e a consulta continua | | não testado |
-| 3.1 Chave de IA inválida | Fontes na tela e mensagem de chave recusada | | não testado |
-| 3.2 Sem rede, abrir item do Histórico | Análise, fontes e datas aparecem | | não testado |
-| 3.3 Sem rede, ativo sem cache | "Sem conexão com a internet e sem dados guardados para <código>." | | não testado |
-| 3.4 Clicar no título de uma fonte | Abre no navegador e a janela do app não muda | | não testado |
-| 4.1 Procurar as chaves nos dados e no log | Nenhuma ocorrência | | não testado |
+| 1.3 Gravar as chaves e testar a conexão | "Conexão bem-sucedida" | As duas chaves foram aceitas: a consulta de "RECV3" trouxe fontes e análise | passou |
+| 2.1 "PETR4" sem pergunta | Fontes antes da análise, texto aos poucos, aviso legal e item no Histórico | Relato do usuário. O banco não tem consulta de "PETR4" | aceito |
+| 2.2 Cinco números da análise | A fonte citada traz o mesmo valor | Relato do usuário | aceito |
+| 2.3 Repetir "PETR4" em até 15 minutos | "Dados do cache" e `collected_at` do cache sem mudança | Relato do usuário. O banco não tem consulta de "PETR4" | aceito |
+| 2.4 "MXRF11", tipo FII, com pergunta | A análise responde à pergunta e cita as fontes | Feito com "RECV3", tipo Ação, e pergunta: análise concluída sem erro e gravada no Histórico. Sem registro de "MXRF11" | aceito |
+| 2.5 Um PDF de texto e um digitalizado | O primeiro vira fonte; o segundo vai para "Não foi possível coletar" | Relato do usuário | aceito |
+| 2.6 Cancelar enquanto o texto chega | O texto para, "Análise cancelada" e fontes na tela | Relato do usuário | aceito |
+| 2.7 Trocar de tela na coleta e na análise | A troca não trava e a consulta continua | Relato do usuário | aceito |
+| 3.1 Chave de IA inválida | Fontes na tela e mensagem de chave recusada | Relato do usuário | aceito |
+| 3.2 Sem rede, abrir item do Histórico | Análise, fontes e datas aparecem | Relato do usuário | aceito |
+| 3.3 Sem rede, ativo sem cache | "Sem conexão com a internet e sem dados guardados para <código>." | Relato do usuário | aceito |
+| 3.4 Clicar no título de uma fonte | Abre no navegador e a janela do app não muda | Relato do usuário | aceito |
+| 4.1 Procurar as chaves nos dados e no log | Nenhuma ocorrência | Relato do usuário | aceito |
 
 ## Conferência dos números (passo 2.2)
 
 | Número na análise | Fonte citada | Valor na fonte | Confere? |
 | --- | --- | --- | --- |
-| | | | |
+| Não anotados | | | Relato do usuário |
 
 ## Como repetir
 
@@ -84,4 +85,4 @@ read -rs T && [ -n "$T" ] && { grep -rlaF -- "$T" ~/.local/share/br.com.parecer.
 
 ## Falhas e destino
 
-Nenhuma registrada até agora.
+Nenhuma falha relatada pelo usuário.
