@@ -40,6 +40,7 @@ fn view(state: &AppState) -> Result<SettingsView, AppError> {
         let conn = state.db.lock().unwrap();
         settings_repo::load(&conn)?
     };
+    // A ordem importa: consultar as chaves atualiza `vault_available`, lido logo depois.
     Ok(SettingsView {
         settings,
         has_ai_key: secrets::exists(state, SecretKind::AiApiKey),
@@ -116,6 +117,14 @@ mod tests {
 
     fn code(s: Settings) -> String {
         validate_settings(s).unwrap_err().code
+    }
+
+    #[test]
+    fn cofre_em_falha_sem_chave() {
+        let mut state = AppState::for_tests("http://127.0.0.1:9");
+        state.vault = Box::new(crate::secrets::MemoryVault::failing());
+        let v = view(&state).unwrap();
+        assert!(!v.vault_available && !v.has_ai_key && !v.has_search_key);
     }
 
     #[test]

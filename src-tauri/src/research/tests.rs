@@ -319,6 +319,25 @@ async fn ia_indisponivel() {
 }
 
 #[tokio::test]
+async fn erro_no_meio_da_resposta() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = MockServer::start().await;
+    let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Começo\"}}]}\n\ndata: {\"error\":{\"message\":\"x\"}}\n\n";
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(body, "text/event-stream"))
+        .mount(&ai)
+        .await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let r = run_collect(&st, input("PETR4")).await.0.unwrap();
+    let saved = history_repo::get(&st.db.lock().unwrap(), r.analysis_id).unwrap().unwrap();
+    for item in [r, saved] {
+        assert_eq!(item.ai_status, AiStatus::Partial);
+        assert_eq!(item.analysis_text, "Começo");
+        assert_eq!(item.ai_error.unwrap().code, "ai_stream_error");
+    }
+}
+
+#[tokio::test]
 async fn ia_nao_configurada() {
     let s = tavily(DADOS, NOTICIAS).await;
     let ai = ai_ok().await;

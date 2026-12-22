@@ -3,6 +3,10 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SseItem {
     Delta(String),
+    /// `finish_reason` informado pelo provedor.
+    Finish(String),
+    /// Evento com o campo `error`; o texto do provedor não é guardado.
+    Error,
     Done,
 }
 
@@ -21,33 +25,49 @@ impl SseParser {
         self.buffer.extend_from_slice(chunk);
         let mut items = Vec::new();
         while let Some(pos) = self.buffer.iter().position(|&b| b == b'\n') {
-            let mut line: Vec<u8> = self.buffer.drain(..=pos).collect();
-            line.pop(); // '\n'
-            if line.last() == Some(&b'\r') {
-                line.pop();
-            }
-            let line = String::from_utf8_lossy(&line);
-            if line.is_empty() || line.starts_with(':') {
-                continue;
-            }
-            let Some(data) = line.strip_prefix("data:") else {
-                continue;
-            };
-            let data = data.trim();
-            if data == "[DONE]" {
-                items.push(SseItem::Done);
+            let line: Vec<u8> = self.buffer.drain(..=pos).collect();
+            Self::parse_line(&line[..pos], &mut items);
+            if items.last() == Some(&SseItem::Done) {
                 break;
-            }
-            let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else {
-                continue;
-            };
-            if let Some(text) = value["choices"][0]["delta"]["content"].as_str() {
-                if !text.is_empty() {
-                    items.push(SseItem::Delta(text.to_string()));
-                }
             }
         }
         items
+    }
+
+    /// Fim do fluxo: trata o que sobrou no buffer como a última linha.
+    pub fn finish(&mut self) -> Vec<SseItem> {
+        let mut items = Vec::new();
+        Self::parse_line(&std::mem::take(&mut self.buffer), &mut items);
+        items
+    }
+
+    fn parse_line(line: &[u8], items: &mut Vec<SseItem>) {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let line = String::from_utf8_lossy(line);
+        let Some(data) = line.strip_prefix("data:") else {
+            return;
+        };
+        let data = data.trim();
+        if data == "[DONE]" {
+            items.push(SseItem::Done);
+            return;
+        }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else {
+            return;
+        };
+        if !value["error"].is_null() {
+            items.push(SseItem::Error);
+            return;
+        }
+        let choice = &value["choices"][0];
+        if let Some(text) = choice["delta"]["content"].as_str() {
+            if !text.is_empty() {
+                items.push(SseItem::Delta(text.to_string()));
+            }
+        }
+        if let Some(reason) = choice["finish_reason"].as_str() {
+            items.push(SseItem::Finish(reason.to_string()));
+        }
     }
 }
 
@@ -105,5 +125,36 @@ mod tests {
         let mut p = SseParser::new();
         let chunk = linha("x").replace('\n', "\r\n") + "data: [DONE]\r\n";
         assert_eq!(p.push(chunk.as_bytes()), vec![SseItem::Delta("x".into()), SseItem::Done]);
+    }
+
+    #[test]
+    fn texto_e_motivo_na_mesma_linha() {
+        let mut p = SseParser::new();
+        assert_eq!(
+            p.push(b"data: {\"choices\":[{\"delta\":{\"content\":\"fim\"},\"finish_reason\":\"stop\"}]}\n"),
+            vec![SseItem::Delta("fim".into()), SseItem::Finish("stop".into())]
+        );
+    }
+
+    #[test]
+    fn evento_de_erro() {
+        let mut p = SseParser::new();
+        assert_eq!(p.push(b"data: {\"error\":{\"message\":\"x\"}}\n"), vec![SseItem::Error]);
+        assert_eq!(p.push(b"data: {\"error\":\"x\"}\n"), vec![SseItem::Error]);
+        assert_eq!(
+            p.push(b"data: {\"error\":null,\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n"),
+            vec![SseItem::Delta("a".into())]
+        );
+    }
+
+    #[test]
+    fn ultima_linha_sem_quebra() {
+        for fim in ["", "\r"] {
+            let mut p = SseParser::new();
+            let l = linha("z").trim_end().to_string() + fim;
+            assert!(p.push(l.as_bytes()).is_empty());
+            assert_eq!(p.finish(), vec![SseItem::Delta("z".into())]);
+            assert!(p.finish().is_empty());
+        }
     }
 }

@@ -69,11 +69,15 @@ impl Vault for SystemVault {
 #[derive(Default)]
 pub struct MemoryVault {
     values: std::sync::Mutex<std::collections::HashMap<&'static str, String>>,
-    pub fail: bool,
+    fail: bool,
 }
 
 #[cfg(test)]
 impl MemoryVault {
+    pub fn failing() -> Self {
+        Self { fail: true, ..Default::default() }
+    }
+
     fn values(
         &self,
     ) -> Result<std::sync::MutexGuard<'_, std::collections::HashMap<&'static str, String>>, VaultError>
@@ -107,7 +111,9 @@ fn session_get(state: &AppState, kind: SecretKind) -> Option<String> {
 }
 
 pub fn get(state: &AppState, kind: SecretKind) -> Option<String> {
-    match state.vault.get(kind) {
+    let read = state.vault.get(kind);
+    state.vault_available.store(read.is_ok(), Ordering::SeqCst);
+    match read {
         Ok(Some(v)) => Some(v),
         Ok(None) => session_get(state, kind),
         Err(e) => {
@@ -119,10 +125,13 @@ pub fn get(state: &AppState, kind: SecretKind) -> Option<String> {
 
 /// Grava a chave. `Ok(true)` se foi para o cofre, `Ok(false)` se ficou só na memória da sessão.
 pub fn set(state: &AppState, kind: SecretKind, value: &str) -> Result<bool, AppError> {
-    if value.trim().is_empty() {
-        return Err(vault_error());
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(AppError::new("empty_secret", "Digite a chave antes de gravar."));
     }
-    match state.vault.set(kind, value) {
+    let written = state.vault.set(kind, value);
+    state.vault_available.store(written.is_ok(), Ordering::SeqCst);
+    match written {
         Ok(()) => {
             state.session_secrets.lock().unwrap().remove(kind.as_str());
             Ok(true)
@@ -134,24 +143,19 @@ pub fn set(state: &AppState, kind: SecretKind, value: &str) -> Result<bool, AppE
                 .lock()
                 .unwrap()
                 .insert(kind.as_str().to_string(), value.to_string());
-            state.vault_available.store(false, Ordering::SeqCst);
             Ok(false)
         }
     }
 }
 
 pub fn delete(state: &AppState, kind: SecretKind) -> Result<(), AppError> {
-    state.session_secrets.lock().unwrap().remove(kind.as_str());
+    let in_memory = state.session_secrets.lock().unwrap().remove(kind.as_str()).is_some();
     match state.vault.delete(kind) {
         Ok(()) => Ok(()),
         Err(e) => {
             log::warn!("cofre indisponível ao apagar {}: {e}", kind.as_str());
-            if state.vault_available.load(Ordering::SeqCst) {
-                Err(vault_error())
-            } else {
-                // Sem cofre a chave só existia na memória, que já foi limpa.
-                Ok(())
-            }
+            // Sem chave na memória, ela pode ter ficado no cofre: não dá para dizer que foi removida.
+            if in_memory { Ok(()) } else { Err(vault_error()) }
         }
     }
 }
@@ -182,7 +186,7 @@ mod tests {
     #[test]
     fn cofre_com_falha() {
         let mut state = AppState::for_tests("http://127.0.0.1:9");
-        state.vault = Box::new(MemoryVault { fail: true, ..Default::default() });
+        state.vault = Box::new(MemoryVault::failing());
         let kind = SecretKind::SearchApiKey;
         assert!(!set(&state, kind, "valor-de-teste").unwrap());
         assert_eq!(
@@ -197,8 +201,30 @@ mod tests {
     }
 
     #[test]
-    fn valor_vazio_recusado() {
+    fn leitura_detecta_cofre_indisponivel_e_de_volta() {
+        let mut state = AppState::for_tests("http://127.0.0.1:9");
+        state.vault = Box::new(MemoryVault::failing());
+        assert_eq!(get(&state, SecretKind::AiApiKey), None);
+        assert!(!state.vault_available.load(Ordering::SeqCst));
+        state.vault = Box::new(MemoryVault::default());
+        assert_eq!(get(&state, SecretKind::AiApiKey), None);
+        assert!(state.vault_available.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn remover_sem_cofre_e_sem_chave_na_memoria() {
+        let mut state = AppState::for_tests("http://127.0.0.1:9");
+        state.vault = Box::new(MemoryVault::failing());
+        assert_eq!(delete(&state, SecretKind::AiApiKey).unwrap_err().code, "vault_error");
+    }
+
+    #[test]
+    fn espacos_nas_pontas_e_valor_vazio() {
         let state = AppState::for_tests("http://127.0.0.1:9");
-        assert_eq!(set(&state, SecretKind::AiApiKey, "  ").unwrap_err().code, "vault_error");
+        let kind = SecretKind::AiApiKey;
+        set(&state, kind, " valor-de-teste\n").unwrap();
+        assert_eq!(get(&state, kind).as_deref(), Some("valor-de-teste"));
+        assert_eq!(set(&state, kind, "  ").unwrap_err().code, "empty_secret");
+        assert_eq!(get(&state, kind).as_deref(), Some("valor-de-teste"));
     }
 }

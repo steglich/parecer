@@ -49,7 +49,8 @@ Escolha o tipo para uma busca mais precisa.
    (Tavily)" e clique em "Gravar chave".
 
 A chave fica no cofre do sistema operacional e nunca é mostrada de volta. Sem cofre (por
-exemplo, no WSL2), ela vale só até fechar o app, e a tela avisa disso.
+exemplo, no WSL2 sem um serviço de cofre ativo), ela vale só até fechar o app. O aviso
+aparece assim que você abre as Configurações, antes mesmo de gravar uma chave.
 
 ### Limite do plano gratuito
 
@@ -74,7 +75,8 @@ Em **Configurações → Provedor de IA**, informe:
 - **URL base** de um provedor compatível com a API de chat completions (por exemplo
   `https://api.openai.com/v1`);
 - **Modelo**;
-- **Tempo limite** em segundos.
+- **Tempo limite** em segundos, de 5 a 600. Modelos de raciocínio podem demorar a enviar o
+  primeiro trecho: se aparecer "A IA demorou demais para responder", aumente esse valor.
 
 Grave a chave em "Chave da API de IA" e use "Testar conexão" para conferir. Sem IA
 configurada, a pesquisa mostra só as fontes coletadas.
