@@ -1,6 +1,8 @@
 //! Leitura dos PDFs anexados pelo usuário. O texto nunca vai para o log.
 
+use std::fmt::Display;
 use std::path::Path;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 
@@ -10,6 +12,8 @@ pub const MAX_PDFS: usize = 5;
 pub const MAX_PDF_BYTES: u64 = 20 * 1024 * 1024;
 pub const PDF_TOTAL_CHARS: usize = 90_000;
 pub const MIN_PDF_CHARS: usize = 50;
+/// Tempo máximo de leitura de cada PDF (design D32).
+pub const PDF_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Junta espaços e tabulações, tira espaços do fim das linhas e reduz 3+ quebras a 2.
 pub fn clean_text(text: &str) -> String {
@@ -56,6 +60,32 @@ fn gap(name: &str, reason: String) -> Gap {
     Gap { label: format!("PDF {name}"), reason }
 }
 
+/// Roda a extração fora das threads assíncronas, com limite de tempo.
+/// Estourado o limite, a tarefa continua sozinha: não há como matá-la.
+async fn extract<E: Display + Send + 'static>(
+    name: &str,
+    limit: Duration,
+    op: impl FnOnce() -> Result<String, E> + Send + 'static,
+) -> Result<String, Gap> {
+    let read_err = || gap(name, format!("Não foi possível ler o PDF {name}"));
+    match tokio::time::timeout(limit, tokio::task::spawn_blocking(op)).await {
+        Ok(Ok(Ok(t))) => Ok(t),
+        Ok(Ok(Err(e))) => {
+            log::warn!("falha ao extrair texto de um PDF: {e}");
+            Err(read_err())
+        }
+        Ok(Err(_)) => {
+            log::warn!("a leitura de um PDF entrou em pânico");
+            Err(read_err())
+        }
+        Err(_) => {
+            log::warn!("a leitura de um PDF passou do tempo limite");
+            let secs = PDF_TIMEOUT.as_secs();
+            Err(gap(name, format!("A leitura do PDF {name} passou do limite de {secs} segundos")))
+        }
+    }
+}
+
 async fn read_one(path: &str, name: &str, limit: usize, now: DateTime<Utc>) -> Result<SourceDoc, Gap> {
     if !name.to_lowercase().ends_with(".pdf") {
         return Err(gap(name, format!("O arquivo {name} não é um PDF")));
@@ -69,19 +99,10 @@ async fn read_one(path: &str, name: &str, limit: usize, now: DateTime<Utc>) -> R
     if !bytes.starts_with(b"%PDF") {
         return Err(gap(name, format!("O arquivo {name} não é um PDF")));
     }
-    let read_err = || gap(name, format!("Não foi possível ler o PDF {name}"));
-    let text = match tokio::task::spawn_blocking(move || pdf_extract::extract_text_from_mem(&bytes)).await {
-        Ok(Ok(t)) => t,
-        Ok(Err(e)) => {
-            log::warn!("falha ao extrair texto de um PDF: {e}");
-            return Err(read_err());
-        }
-        Err(_) => {
-            log::warn!("a leitura de um PDF entrou em pânico");
-            return Err(read_err());
-        }
-    };
-    let text = clean_text(&text);
+    let text = extract(name, PDF_TIMEOUT, move || {
+        pdf_extract::extract_text_from_mem(&bytes).map(|t| clean_text(&t))
+    })
+    .await?;
     if !has_legible_text(&text) {
         return Err(gap(
             name,
@@ -176,5 +197,35 @@ mod tests {
     fn sem_texto_legivel() {
         assert!(!has_legible_text(&clean_text("   \n\n\t \n  ")));
         assert!(has_legible_text(&"x".repeat(50)));
+    }
+
+    #[tokio::test]
+    async fn leitura_que_passa_do_limite() {
+        let slow = || {
+            std::thread::sleep(Duration::from_millis(500));
+            Ok::<_, String>(String::new())
+        };
+        let g = extract("lento.pdf", Duration::from_millis(50), slow).await.unwrap_err();
+        assert_eq!(g.label, "PDF lento.pdf");
+        assert_eq!(g.reason, "A leitura do PDF lento.pdf passou do limite de 60 segundos");
+
+        let (docs, gaps) = read_pdfs(&[fixture("exemplo.pdf")], Utc::now()).await;
+        assert!(gaps.is_empty(), "{gaps:?}");
+        assert_eq!(docs.len(), 1);
+    }
+
+    #[tokio::test]
+    #[ignore = "medição manual: PARECER_PDF=<arquivo> cargo test --release mede_pdf_grande -- --ignored --nocapture"]
+    async fn mede_pdf_grande() {
+        let path = std::env::var("PARECER_PDF").expect("defina PARECER_PDF com o caminho de um PDF para medir");
+        let size = std::fs::metadata(&path).expect("não foi possível abrir o arquivo de PARECER_PDF").len();
+        let t0 = std::time::Instant::now();
+        let (docs, gaps) = read_pdfs(std::slice::from_ref(&path), Utc::now()).await;
+        let elapsed = t0.elapsed();
+        let chars = docs.first().map_or(0, |d| d.excerpt.chars().count());
+        println!("tamanho: {size} bytes; tempo: {elapsed:?}; caracteres da fonte: {chars}");
+        if let Some(g) = gaps.first() {
+            println!("lacuna: {}", g.reason);
+        }
     }
 }

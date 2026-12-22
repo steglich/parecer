@@ -77,7 +77,7 @@ Quando o usuário digitar uma pergunta, o sistema MUST fazer uma busca adicional
 - **THEN** a busca dirigida não é feita
 
 ### Requirement: Leitura de PDFs anexados
-O sistema MUST extrair o texto de cada PDF anexado à consulta e usá-lo como fonte do tipo PDF, identificada pelo nome do arquivo. O sistema MUST aceitar no máximo 5 PDFs por consulta, de até 20 MB cada.
+O sistema MUST extrair o texto de cada PDF anexado à consulta e usá-lo como fonte do tipo PDF, identificada pelo nome do arquivo. O sistema MUST aceitar no máximo 5 PDFs por consulta, de até 20 MB cada. A leitura de cada PDF MUST ser abandonada depois de 60 segundos.
 
 #### Scenario: PDF com texto
 - **WHEN** o usuário anexa "relatorio.pdf" com texto selecionável
@@ -99,6 +99,10 @@ O sistema MUST extrair o texto de cada PDF anexado à consulta e usá-lo como fo
 - **WHEN** o texto de um PDF passa do limite de tamanho por documento
 - **THEN** o texto é cortado no limite e termina com a marca "[texto cortado]"
 
+#### Scenario: PDF que não termina de ser lido
+- **WHEN** a leitura de um PDF passa de 60 segundos
+- **THEN** a consulta continua sem esse arquivo e registra "A leitura do PDF <nome> passou do limite de 60 segundos"
+
 ### Requirement: Fonte e data em cada item
 Cada fonte coletada MUST guardar o tipo (Página da web, Notícia ou PDF), o título, a origem (endereço ou nome do arquivo), o veículo e a data e hora da coleta. A origem MUST NOT conter chave de acesso.
 
@@ -118,8 +122,20 @@ Quando uma parte da coleta falhar, o sistema MUST continuar com as outras partes
 - **THEN** a consulta continua com as fontes de dados e registra a lacuna "Notícias" com o motivo da falha
 
 #### Scenario: Nenhuma fonte
-- **WHEN** todas as buscas voltam vazias e não há PDF nem dados guardados
+- **WHEN** todas as buscas funcionam mas voltam vazias, e não há PDF nem dados guardados
 - **THEN** o sistema devolve o erro "Nenhuma fonte foi encontrada para <código>. Confira o código do ativo."
+
+#### Scenario: Serviço de busca fora do ar
+- **WHEN** o serviço de busca responde 503 em todas as tentativas, ou aceita a conexão e não responde no tempo limite, e não há PDF nem dados guardados
+- **THEN** o sistema devolve o erro "O serviço de busca não respondeu. Tente de novo em alguns minutos."
+
+#### Scenario: Nenhuma fonte e PDF ilegível
+- **WHEN** nenhuma fonte foi obtida e pelo menos um PDF anexado não pôde ser usado
+- **THEN** o erro começa com "Nenhuma fonte disponível para <código>." e traz o nome e o motivo de cada parte que falhou, inclusive o de cada PDF
+
+#### Scenario: Dados guardados usados no lugar da busca
+- **WHEN** a busca de notícias falha e as notícias vencidas do cache são usadas
+- **THEN** a lacuna "Notícias" é registrada com o motivo da falha seguido de " Foram usados dados guardados."
 
 ### Requirement: Chave do serviço de busca
 O sistema MUST enviar a chave do serviço de busca em cabeçalho de autorização. Sem chave gravada, o sistema MUST seguir só com os PDFs anexados e os dados guardados, e MUST orientar o usuário quando não houver nenhum dos dois.
@@ -135,6 +151,10 @@ O sistema MUST enviar a chave do serviço de busca em cabeçalho de autorizaçã
 #### Scenario: Chave recusada
 - **WHEN** o serviço de busca responde 401
 - **THEN** a falha registrada é "A chave da Tavily foi recusada. Confira a chave nas Configurações."
+
+#### Scenario: Sem chave e com dados guardados vencidos
+- **WHEN** o usuário consulta "PETR4" sem chave de busca gravada e com buscas vencidas no cache
+- **THEN** a consulta usa os dados guardados, marcados como desatualizados, e registra as lacunas com o motivo "Chave da Tavily não gravada. Foram usados dados guardados."
 
 ### Requirement: Limite de requisições por domínio
 O sistema MUST fazer no máximo uma requisição por segundo para cada domínio. Em erro de rede, resposta 429 ou resposta 5xx, o sistema MUST repetir a requisição até 3 vezes, com espera de 1, 2 e 4 segundos, ou com a espera indicada pelo cabeçalho `Retry-After` quando presente.

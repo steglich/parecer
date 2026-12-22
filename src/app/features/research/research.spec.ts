@@ -1,21 +1,159 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
+import { Backend } from '../../core/backend';
+import { ResearchResult } from '../../core/models';
 import { Research } from './research';
 
+const result: ResearchResult = {
+  analysisId: 1,
+  dataset: {
+    asset: { ticker: 'PETR4', assetType: 'acao', typeFromUser: false },
+    sources: [],
+    gaps: [],
+    fromCache: false,
+    stale: false,
+    oldestCollectedAt: '2026-11-15T17:30:00Z',
+    queriedAt: '2026-11-15T17:30:00Z',
+  },
+  question: 'q',
+  analysisText: 'Texto da análise',
+  aiStatus: 'ok',
+  aiError: null,
+  aiModel: 'm',
+  createdAt: '2026-11-15T17:30:00Z',
+};
+
+async function settle(fixture: ComponentFixture<Research>): Promise<void> {
+  await new Promise((r) => setTimeout(r));
+  fixture.detectChanges();
+  await fixture.whenStable();
+}
+
+async function render() {
+  // A consulta fica pendente até o teste resolver ou rejeitar.
+  const query = { resolve: (_: ResearchResult) => {}, reject: (_: unknown) => {} };
+  const backend: Partial<Backend> = {
+    researchAsset: () =>
+      new Promise<ResearchResult>((resolve, reject) => Object.assign(query, { resolve, reject })),
+    cancelResearch: async () => query.reject({ code: 'cancelled', message: 'Pesquisa cancelada.' }),
+  };
+  TestBed.configureTestingModule({
+    imports: [Research],
+    providers: [{ provide: Backend, useValue: backend }],
+  });
+  const fixture = TestBed.createComponent(Research);
+  await settle(fixture);
+  const el = fixture.nativeElement as HTMLElement;
+  const code = () => el.querySelector<HTMLInputElement>('input[name="ticker"]')!;
+  const type = () => el.querySelector('select')!;
+  const question = () => el.querySelector('textarea')!;
+  const refresh = () => el.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+  const button = (label: string) =>
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
+  const attached = () => [...el.querySelectorAll('.anexos li span')].map((s) => s.textContent);
+  const fill = async (field: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    await settle(fixture);
+  };
+  const click = async (label: string) => {
+    button(label)!.click();
+    await settle(fixture);
+  };
+  return { fixture, el, query, code, type, question, refresh, button, attached, fill, click };
+}
+
+function pick(...paths: string[]): void {
+  mockIPC((cmd) => (cmd === 'plugin:dialog|open' ? paths : undefined));
+}
+
 describe('Research', () => {
-  let component: Research;
-  let fixture: ComponentFixture<Research>;
+  afterEach(() => clearMocks());
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [Research],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(Research);
-    component = fixture.componentInstance;
-    await fixture.whenStable();
+  it('botão desabilitado sem código', async () => {
+    const ui = await render();
+    expect(ui.button('Pesquisar')!.disabled).toBe(true);
+    await ui.fill(ui.code(), '   ');
+    expect(ui.button('Pesquisar')!.disabled).toBe(true);
+    await ui.fill(ui.code(), 'PETR4');
+    expect(ui.button('Pesquisar')!.disabled).toBe(false);
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('limita a 5 anexos', async () => {
+    const ui = await render();
+    pick('/d/1.pdf', '/d/2.pdf', '/d/3.pdf', '/d/4.pdf', '/d/5.pdf', '/d/6.pdf');
+    await ui.click('Anexar PDF');
+    expect(ui.attached()).toEqual(['1.pdf', '2.pdf', '3.pdf', '4.pdf', '5.pdf']);
+    expect(ui.button('Anexar PDF')!.disabled).toBe(true);
   });
+
+  for (const fim of ['terminar', 'falhar', 'cancelar']) {
+    it(`desabilita os campos durante a consulta e reabilita ao ${fim}`, async () => {
+      const ui = await render();
+      pick('/d/a.pdf');
+      await ui.click('Anexar PDF');
+      await ui.fill(ui.code(), 'PETR4');
+      await ui.fill(ui.question(), 'Dividendos?');
+      ui.type().selectedIndex = 2;
+      ui.type().dispatchEvent(new Event('change'));
+      ui.refresh().click();
+      await settle(ui.fixture);
+      const fields = () => [
+        ui.code(),
+        ui.type(),
+        ui.question(),
+        ui.refresh(),
+        ui.button('Anexar PDF')!,
+        ui.button('Remover')!,
+      ];
+
+      await ui.click('Pesquisar');
+      expect(fields().map((f) => f.disabled)).toEqual(Array(6).fill(true));
+      expect(ui.button('Pesquisar')).toBeUndefined();
+      expect(ui.button('Cancelar')).toBeDefined();
+
+      if (fim === 'terminar') ui.query.resolve(result);
+      if (fim === 'falhar') ui.query.reject({ code: 'x', message: 'falhou' });
+      if (fim === 'cancelar') ui.button('Cancelar')!.click();
+      await settle(ui.fixture);
+
+      expect(fields().map((f) => f.disabled)).toEqual(Array(6).fill(false));
+      expect(ui.button('Cancelar')).toBeUndefined();
+      expect(ui.button('Pesquisar')).toBeDefined();
+      expect(ui.code().value).toBe('PETR4');
+      expect(ui.question().value).toBe('Dividendos?');
+      expect(ui.type().selectedIndex).toBe(2);
+      expect(ui.refresh().checked).toBe(true);
+      expect(ui.attached()).toEqual(['a.pdf']);
+    });
+  }
+
+  it('esvazia os anexos ao trocar o código depois de cancelar', async () => {
+    const ui = await render();
+    pick('/d/a.pdf');
+    await ui.click('Anexar PDF');
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.click('Pesquisar');
+    await ui.click('Cancelar');
+    expect(ui.attached()).toEqual(['a.pdf']);
+    await ui.fill(ui.code(), 'VALE3');
+    expect(ui.attached()).toEqual([]);
+  });
+
+  for (const analysisId of [null, 7]) {
+    it(`aviso de histórico com analysisId ${analysisId}`, async () => {
+      const ui = await render();
+      await ui.fill(ui.code(), 'PETR4');
+      await ui.click('Pesquisar');
+      ui.query.resolve({ ...result, analysisId });
+      await settle(ui.fixture);
+      expect(ui.el.textContent).toContain('Texto da análise');
+      const aviso = ui.el.querySelector('.resultado > [role="status"]');
+      if (analysisId === null) {
+        expect(aviso?.textContent).toContain('Não foi possível gravar esta pesquisa no histórico.');
+      } else {
+        expect(aviso).toBeNull();
+      }
+    });
+  }
 });

@@ -87,6 +87,7 @@ Use "Anexar PDF" na tela de Pesquisa para incluir relatórios gerenciais, fatos 
 ou demonstrações. Limites:
 
 - no máximo **5 PDFs** por consulta, de até **20 MB** cada;
+- a leitura de cada PDF é abandonada depois de **60 segundos**, e a consulta segue sem ele;
 - **PDFs digitalizados (só imagem) não são lidos**, porque o app não faz OCR. Eles aparecem
   em "Não foi possível coletar".
 

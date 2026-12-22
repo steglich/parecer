@@ -51,7 +51,8 @@ export interface AppError {
 }
 
 export interface ResearchResult {
-  analysisId: number;
+  /** null quando a gravação no histórico falhou. */
+  analysisId: number | null;
   dataset: Dataset;
   question: string;
   analysisText: string;

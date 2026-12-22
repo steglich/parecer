@@ -38,6 +38,23 @@ Tempo entre o início de `run()` no núcleo e a chamada de `app_ready` pela inte
 **Mediana: 203 ms** (meta: < 2 s ✓). A primeira abertura é mais lenta por causa do cache
 de disco frio.
 
+## Leitura de PDF grande
+
+Medido em 22/12/2026, na mesma máquina, em modo release, com dois PDFs de texto gerados para o
+teste. O app abandona a leitura de cada PDF depois de 60 segundos.
+
+| Arquivo | Tamanho | Páginas | Tempo |
+| --- | --- | --- | --- |
+| Texto sem compressão | 20.258.679 bytes | 4.329 | 1,5 s |
+| Texto comprimido (Flate) | 20.597.158 bytes | 15.746 | 5,8 s |
+
+Uma execução de cada. PDFs reais, com fontes e imagens variadas, podem se comportar de outra forma.
+Para repetir, em `src-tauri/`:
+
+```bash
+PARECER_PDF=/caminho/arquivo.pdf cargo test --release mede_pdf_grande -- --ignored --nocapture
+```
+
 ## Resposta da interface durante uma consulta
 
 Verificação manual de 15/11/2026, ainda com a interface sem layout e não repetida depois da

@@ -81,6 +81,14 @@ pub fn network_error() -> AppError {
     AppError::new("network", "Sem conexão com a internet. Verifique sua rede e tente de novo.")
 }
 
+fn fetch_error(e: FetchError) -> AppError {
+    match e {
+        FetchError::Network => network_error(),
+        FetchError::Unavailable(429) => quota(),
+        FetchError::Timeout | FetchError::Unavailable(_) => unavailable(),
+    }
+}
+
 pub async fn search(state: &AppState, api_key: &str, req: &SearchRequest) -> Result<Vec<TavilyResult>, AppError> {
     let url = format!("{}/search", state.search_base_url);
     let host = url::Url::parse(&url)
@@ -89,12 +97,7 @@ pub async fn search(state: &AppState, api_key: &str, req: &SearchRequest) -> Res
         .unwrap_or_default();
     let payload = body(req);
     let resp = send_with_retry(&state.limiter, &host, || state.http.post(&url).bearer_auth(api_key).json(&payload)).await;
-    let resp = match resp {
-        Ok(r) => r,
-        Err(FetchError::Network) => return Err(network_error()),
-        Err(FetchError::Unavailable(429)) => return Err(quota()),
-        Err(FetchError::Unavailable(_)) => return Err(unavailable()),
-    };
+    let resp = resp.map_err(fetch_error)?;
     let status = resp.status().as_u16();
     let text = resp.text().await.map_err(|e| {
         log::warn!("falha ao ler a resposta da busca: {}", e.without_url());
@@ -167,6 +170,14 @@ mod tests {
         assert_eq!(b["include_published_date"], true);
         assert_eq!(b["country"], "brazil");
         assert!(b.get("time_range").is_none());
+    }
+
+    #[test]
+    fn erros_de_envio() {
+        let timeout = fetch_error(FetchError::Timeout);
+        assert_eq!(timeout.code, "source_unavailable");
+        assert_eq!(timeout.message, "O serviço de busca não respondeu. Tente de novo em alguns minutos.");
+        assert_eq!(fetch_error(FetchError::Network).code, "network");
     }
 
     #[test]

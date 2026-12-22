@@ -161,6 +161,10 @@ async fn erro_de_rede_com_cache_vencido() {
     assert_eq!(o.origin, Origin::Stale);
     assert_eq!(o.error_code.as_deref(), Some("network"));
     assert_eq!(o.docs[0].title, "Antiga");
+    assert_eq!(
+        o.gap.unwrap().reason,
+        "Sem conexão com a internet. Verifique sua rede e tente de novo. Foram usados dados guardados."
+    );
 }
 
 #[tokio::test]
@@ -329,7 +333,7 @@ async fn erro_no_meio_da_resposta() {
         .await;
     let st = state(&s.uri(), &ai.uri(), true, true);
     let r = run_collect(&st, input("PETR4")).await.0.unwrap();
-    let saved = history_repo::get(&st.db.lock().unwrap(), r.analysis_id).unwrap().unwrap();
+    let saved = history_repo::get(&st.db.lock().unwrap(), r.analysis_id.unwrap()).unwrap().unwrap();
     for item in [r, saved] {
         assert_eq!(item.ai_status, AiStatus::Partial);
         assert_eq!(item.analysis_text, "Começo");
@@ -380,7 +384,7 @@ async fn offline_sem_cache() {
     let st = state("http://127.0.0.1:1", "http://127.0.0.1:1", true, false);
     let e = run_collect(&st, input("VALE3")).await.0.unwrap_err();
     assert_eq!(e.code, "offline_no_cache");
-    assert!(e.message.contains("VALE3"));
+    assert_eq!(e.message, "Sem conexão com a internet e sem dados guardados para VALE3.");
 }
 
 #[tokio::test]
@@ -397,7 +401,7 @@ async fn sem_fontes() {
     let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
     let e = run_collect(&st, input("XXXX3")).await.0.unwrap_err();
     assert_eq!(e.code, "no_sources");
-    assert!(e.message.contains("XXXX3"));
+    assert_eq!(e.message, "Nenhuma fonte foi encontrada para XXXX3. Confira o código do ativo.");
 }
 
 #[tokio::test]
@@ -410,4 +414,193 @@ async fn tipo_do_usuario_prevalece() {
     let r = run_collect(&st, input("MXRF11")).await.0.unwrap();
     assert_eq!(r.dataset.asset.asset_type, AssetType::Outro);
     assert!(!r.dataset.asset.type_from_user);
+}
+
+// ---- cancelamento (fase 8) ----
+
+/// Cancela quando `ready` terminar; devolve o erro e o tempo entre o cancelamento e o retorno.
+async fn run_cancelled(
+    st: &AppState,
+    inp: ResearchInput,
+    ready: impl std::future::Future<Output = ()>,
+) -> (AppError, std::time::Duration) {
+    let token = CancellationToken::new();
+    let at = Mutex::new(None);
+    let (r, ()) = tokio::join!(run(st, inp, |_| {}, token.clone()), async {
+        ready.await;
+        *at.lock().unwrap() = Some(std::time::Instant::now());
+        token.cancel();
+    });
+    (r.unwrap_err(), at.into_inner().unwrap().unwrap().elapsed())
+}
+
+async fn requests(s: &MockServer, n: usize) {
+    while count(s).await < n {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}
+
+fn history_len(st: &AppState) -> usize {
+    history_repo::list(&st.db.lock().unwrap(), 10).unwrap().len()
+}
+
+#[tokio::test]
+async fn cancelar_durante_a_busca() {
+    let lento = ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(10));
+    for response in [lento, ResponseTemplate::new(503)] {
+        let s = MockServer::start().await;
+        Mock::given(method("POST")).respond_with(response).mount(&s).await;
+        let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
+        let (e, elapsed) = run_cancelled(&st, input("PETR4"), requests(&s, 1)).await;
+        assert_eq!(e.code, "cancelled");
+        assert!(elapsed < std::time::Duration::from_secs(1), "{elapsed:?}");
+        let before = count(&s).await;
+        tokio::time::sleep(std::time::Duration::from_millis(2200)).await;
+        assert_eq!(count(&s).await, before);
+        assert_eq!(history_len(&st), 0);
+    }
+}
+
+#[tokio::test]
+async fn cancelar_durante_as_noticias() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(serde_json::json!({"topic": "news"})))
+        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(10)))
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(DADOS, "application/json"))
+        .mount(&s)
+        .await;
+    let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
+    let (e, elapsed) = run_cancelled(&st, input("PETR4"), requests(&s, 2)).await;
+    assert_eq!(e.code, "cancelled");
+    assert!(elapsed < std::time::Duration::from_secs(1), "{elapsed:?}");
+    let key = market_hours::cache_key(SectionKind::Data, "PETR4", AssetType::Acao);
+    assert!(cache_repo::get(&st.db.lock().unwrap(), &key).unwrap().is_some());
+    assert_eq!(history_len(&st), 0);
+}
+
+/// Um FIFO sem escritor segura a leitura do "PDF" até o teste liberar.
+#[cfg(unix)]
+#[tokio::test]
+async fn cancelar_durante_a_leitura_de_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let fifo = dir.path().join("preso.pdf");
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    let st = state("http://127.0.0.1:1", "http://127.0.0.1:1", false, false);
+    let inp = ResearchInput { pdf_paths: vec![fifo.to_string_lossy().into()], ..input("PETR4") };
+    let (e, elapsed) = run_cancelled(&st, inp, tokio::time::sleep(std::time::Duration::from_millis(300))).await;
+    // Libera a thread que ficou lendo, antes de qualquer assert.
+    drop(std::fs::OpenOptions::new().write(true).open(&fifo).unwrap());
+    assert_eq!(e.code, "cancelled");
+    assert!(elapsed < std::time::Duration::from_secs(1), "{elapsed:?}");
+    assert_eq!(history_len(&st), 0);
+}
+
+// ---- erros sem fonte, cache e histórico (fase 8) ----
+
+#[tokio::test]
+async fn servico_de_busca_fora_do_ar() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(503)).mount(&s).await;
+    let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
+    let e = run_collect(&st, input("PETR4")).await.0.unwrap_err();
+    assert_eq!(e.code, "source_unavailable");
+    assert_eq!(e.message, "O serviço de busca não respondeu. Tente de novo em alguns minutos.");
+}
+
+#[tokio::test]
+async fn falha_so_na_busca_da_pergunta() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(serde_json::json!({"query": "PETR4 Dividendos?"})))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&s)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(VAZIO, "application/json"))
+        .mount(&s)
+        .await;
+    let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
+    let inp = ResearchInput { question: "Dividendos?".into(), ..input("PETR4") };
+    assert_eq!(err_code(&st, inp).await, "search_key_invalid");
+}
+
+#[tokio::test]
+async fn sem_fonte_e_pdf_ilegivel() {
+    let st = state("http://127.0.0.1:1", "http://127.0.0.1:1", false, false);
+    let inp = ResearchInput { pdf_paths: vec![fixture("nao_e_pdf.pdf")], ..input("PETR4") };
+    let e = run_collect(&st, inp).await.0.unwrap_err();
+    assert_eq!(e.code, "no_sources");
+    assert_eq!(
+        e.message,
+        "Nenhuma fonte disponível para PETR4. Dados do ativo: Chave da Tavily não gravada. \
+         Notícias: Chave da Tavily não gravada. PDF nao_e_pdf.pdf: O arquivo nao_e_pdf.pdf não é um PDF."
+    );
+}
+
+#[tokio::test]
+async fn cache_vencido_registra_lacuna() {
+    let s = MockServer::start().await;
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(401)).mount(&s).await;
+    let st = AppState::for_tests(&s.uri());
+    let a = asset("MXRF11", AssetType::Fii);
+    put_cache(&st, SectionKind::Data, &a, Duration::hours(30));
+    let gap = load(&st, &a, Some("k"), false).await.gap.unwrap();
+    assert_eq!(gap.label, "Dados do ativo");
+    assert_eq!(
+        gap.reason,
+        "A chave da Tavily foi recusada. Confira a chave nas Configurações. Foram usados dados guardados."
+    );
+    let gap = load(&st, &a, None, false).await.gap.unwrap();
+    assert_eq!(gap.reason, "Chave da Tavily não gravada. Foram usados dados guardados.");
+}
+
+fn cached_json(st: &AppState, a: &AssetInfo) -> Option<String> {
+    let key = market_hours::cache_key(SectionKind::Data, &a.ticker, a.asset_type);
+    cache_repo::get(&st.db.lock().unwrap(), &key).unwrap().map(|(json, _)| json)
+}
+
+#[tokio::test]
+async fn busca_vazia_nao_entra_no_cache() {
+    let s = tavily(VAZIO, VAZIO).await;
+    let st = AppState::for_tests(&s.uri());
+    let a = asset("MXRF11", AssetType::Fii);
+    load(&st, &a, Some("k"), false).await;
+    load(&st, &a, Some("k"), false).await;
+    assert_eq!(count(&s).await, 2);
+    assert!(cached_json(&st, &a).is_none());
+
+    put_cache(&st, SectionKind::Data, &a, Duration::hours(30));
+    let old = cached_json(&st, &a);
+    load(&st, &a, Some("k"), false).await;
+    assert_eq!(cached_json(&st, &a), old);
+}
+
+#[tokio::test]
+async fn entrada_vazia_antiga_ignorada() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let st = AppState::for_tests(&s.uri());
+    let a = asset("MXRF11", AssetType::Fii);
+    let now = Utc::now();
+    let json = serde_json::to_string(&SectionData { docs: vec![], collected_at: now }).unwrap();
+    let key = market_hours::cache_key(SectionKind::Data, &a.ticker, a.asset_type);
+    cache_repo::put(&st.db.lock().unwrap(), &key, &a.ticker, "data", &json, now).unwrap();
+    assert_eq!(load(&st, &a, None, false).await.origin, Origin::Failed);
+    assert_eq!(load(&st, &a, Some("k"), false).await.origin, Origin::Fresh);
+    assert_eq!(count(&s).await, 1);
+}
+
+#[tokio::test]
+async fn historico_que_nao_grava() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_ok().await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    st.db.lock().unwrap().execute("DROP TABLE analyses", []).unwrap();
+    let r = run_collect(&st, input("PETR4")).await.0.unwrap();
+    assert_eq!(r.analysis_id, None);
+    assert_eq!(r.analysis_text, "Análise [1]");
+    assert!(!r.dataset.sources.is_empty());
 }

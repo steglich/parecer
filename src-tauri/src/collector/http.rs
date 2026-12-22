@@ -32,6 +32,8 @@ impl DomainLimiter {
 pub enum FetchError {
     /// Não conseguiu conectar em nenhuma tentativa.
     Network,
+    /// Conectou, mas a resposta não chegou no tempo limite.
+    Timeout,
     /// 429 ou 5xx em todas as tentativas.
     Unavailable(u16),
 }
@@ -56,11 +58,20 @@ pub async fn send_with_retry(
     host: &str,
     build: impl Fn() -> reqwest::RequestBuilder,
 ) -> Result<reqwest::Response, FetchError> {
+    send_with_limit(limiter, host, Duration::from_secs(30), build).await
+}
+
+async fn send_with_limit(
+    limiter: &DomainLimiter,
+    host: &str,
+    limit: Duration,
+    build: impl Fn() -> reqwest::RequestBuilder,
+) -> Result<reqwest::Response, FetchError> {
     let mut last = FetchError::Network;
     for attempt in 1..=MAX_ATTEMPTS {
         limiter.wait(host).await;
         let mut delay = Duration::from_secs(1 << (attempt - 1));
-        match build().timeout(Duration::from_secs(30)).send().await {
+        match build().timeout(limit).send().await {
             Ok(resp) => {
                 let status = resp.status();
                 if status.as_u16() == 429 || status.is_server_error() {
@@ -74,8 +85,8 @@ pub async fn send_with_retry(
                 }
             }
             Err(e) => {
+                last = if e.is_timeout() && !e.is_connect() { FetchError::Timeout } else { FetchError::Network };
                 log::warn!("falha de rede na busca (tentativa {attempt}): {}", e.without_url());
-                last = FetchError::Network;
             }
         }
         if attempt < MAX_ATTEMPTS {
@@ -156,5 +167,27 @@ mod tests {
         let t0 = Instant::now();
         assert_eq!(send(&server).await.unwrap().status(), 200);
         assert!(t0.elapsed() >= Duration::from_secs(2));
+    }
+
+    #[tokio::test]
+    async fn conexao_aceita_sem_resposta() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let mut open = Vec::new();
+            loop {
+                open.push(listener.accept().await.unwrap());
+            }
+        });
+        let http = reqwest::Client::new();
+        let r = send_with_limit(&DomainLimiter::new(), "teste", Duration::from_millis(200), || http.post(&url)).await;
+        assert_eq!(r.unwrap_err(), FetchError::Timeout);
+    }
+
+    #[tokio::test]
+    async fn sem_conexao() {
+        let http = reqwest::Client::new();
+        let r = send_with_retry(&DomainLimiter::new(), "teste", || http.post("http://127.0.0.1:1")).await;
+        assert_eq!(r.unwrap_err(), FetchError::Network);
     }
 }

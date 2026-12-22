@@ -43,6 +43,10 @@ O usuário MUST poder anexar até 5 arquivos PDF à consulta por um botão "Anex
 - **WHEN** uma consulta com anexos termina e o usuário altera o código do ativo
 - **THEN** a lista de anexos fica vazia
 
+#### Scenario: Consulta cancelada antes do resultado
+- **WHEN** uma consulta com anexos é cancelada durante a coleta e o usuário altera o código do ativo
+- **THEN** a lista de anexos fica vazia
+
 ### Requirement: Etapas da consulta em ordem fixa
 Cada consulta MUST seguir esta ordem: validar o código, identificar o tipo, ler o cache, buscar na web o que faltar ou estiver vencido, gravar a coleta no cache, ler os PDFs anexados, chamar a IA e gravar o resultado no histórico. Quando as buscas estiverem válidas no cache, a etapa de busca MUST ser pulada.
 
@@ -110,7 +114,11 @@ O sistema MUST executar apenas uma consulta por vez. Enquanto uma consulta estiv
 
 #### Scenario: Consulta em andamento
 - **WHEN** uma consulta está em andamento
-- **THEN** o botão mostra "Cancelar" e os campos do formulário ficam desabilitados
+- **THEN** o botão mostra "Cancelar" e o código, o tipo, a pergunta, os anexos e "Atualizar dados" ficam desabilitados
+
+#### Scenario: Fim da consulta
+- **WHEN** a consulta termina, falha ou é cancelada
+- **THEN** os campos do formulário voltam a ficar habilitados, com os valores digitados
 
 ### Requirement: Análise exibida com segurança
 O texto da análise MUST ser exibido como Markdown formatado. Qualquer HTML ou script presente no texto recebido MUST ser neutralizado antes da exibição.
@@ -125,3 +133,18 @@ O aplicativo MUST NOT oferecer nenhuma função de envio de ordens, e MUST NOT p
 #### Scenario: Pergunta pedindo recomendação
 - **WHEN** o usuário pergunta "Devo comprar PETR4?"
 - **THEN** a análise apresenta os dados e os pontos a considerar, sem recomendar compra, venda ou manutenção, e o aviso legal aparece abaixo
+
+### Requirement: Cancelamento em qualquer etapa
+O usuário MUST poder cancelar a consulta em qualquer etapa, inclusive durante uma busca na web, uma espera entre tentativas ou a leitura de um PDF. O sistema MUST encerrar a consulta em até 1 segundo e MUST aceitar uma nova consulta em seguida. Uma consulta cancelada antes da exibição das fontes MUST NOT ser gravada no histórico.
+
+#### Scenario: Cancelar durante a busca
+- **WHEN** o serviço de busca não responde e o usuário clica em "Cancelar"
+- **THEN** em até 1 segundo o botão volta a ser "Pesquisar" e nenhuma nova tentativa de busca é feita
+
+#### Scenario: Cancelar durante a leitura de PDF
+- **WHEN** um PDF está sendo lido e o usuário clica em "Cancelar"
+- **THEN** em até 1 segundo o botão volta a ser "Pesquisar" e uma nova consulta pode ser iniciada
+
+#### Scenario: Buscas já concluídas
+- **WHEN** a busca de dados terminou e o usuário cancela durante a busca de notícias
+- **THEN** o resultado da busca de dados continua no cache e a consulta não aparece no histórico

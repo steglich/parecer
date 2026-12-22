@@ -121,7 +121,8 @@ pub enum AiStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResearchResult {
-    pub analysis_id: i64,
+    /// `None` quando a gravação no histórico falhou.
+    pub analysis_id: Option<i64>,
     pub dataset: Dataset,
     pub question: String,
     pub analysis_text: String,

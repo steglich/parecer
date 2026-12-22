@@ -81,7 +81,7 @@ pub fn get(conn: &Connection, id: i64) -> Result<Option<ResearchResult>, AppErro
         return Ok(None);
     };
     Ok(Some(ResearchResult {
-        analysis_id: id,
+        analysis_id: Some(id),
         dataset: serde_json::from_str(&dataset_json)?,
         question,
         analysis_text,
@@ -108,7 +108,7 @@ mod tests {
     fn exemplo(ticker: &str, minutos: i64) -> ResearchResult {
         let t = Utc.with_ymd_and_hms(2026, 11, 15, 12, 0, 0).unwrap() + Duration::minutes(minutos);
         ResearchResult {
-            analysis_id: 0,
+            analysis_id: None,
             dataset: Dataset {
                 asset: AssetInfo { ticker: ticker.into(), asset_type: AssetType::Acao, type_from_user: false },
                 sources: vec![SourceDoc {
@@ -156,7 +156,7 @@ mod tests {
         let id = insert(&conn, &r).unwrap();
         let lido = get(&conn, id).unwrap().unwrap();
         let mut esperado = r.clone();
-        esperado.analysis_id = id;
+        esperado.analysis_id = Some(id);
         assert_eq!(serde_json::to_value(&lido).unwrap(), serde_json::to_value(&esperado).unwrap());
         assert_eq!(lido.ai_error.unwrap().code, "ai_timeout");
     }

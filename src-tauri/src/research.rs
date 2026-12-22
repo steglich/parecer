@@ -56,6 +56,12 @@ pub fn cancelled() -> AppError {
     AppError::new("cancelled", "Pesquisa cancelada.")
 }
 
+/// Lacuna de uma parte que usou o cache vencido (design D34).
+fn stale_gap(label: &str, reason: &str) -> Gap {
+    let reason = reason.trim_end_matches('.');
+    Gap { label: label.into(), reason: format!("{reason}. Foram usados dados guardados.") }
+}
+
 /// Lê uma seção do cache ou da busca. `before_fetch` é chamado logo antes de uma requisição de rede.
 pub async fn load_section(
     state: &AppState,
@@ -72,7 +78,9 @@ pub async fn load_section(
         match cache_repo::get(&conn, &key) {
             Ok(Some((json, _))) => serde_json::from_str(&json)
                 .map_err(|e| log::warn!("entrada de cache ilegível ({key}): {e}"))
-                .ok(),
+                .ok()
+                // Entrada sem resultados vale como ausente (design D35).
+                .filter(|c: &SectionData| !c.docs.is_empty()),
             Ok(None) => None,
             Err(_) => None,
         }
@@ -87,7 +95,12 @@ pub async fn load_section(
     }
     let Some(api_key) = search_key else {
         return match cached {
-            Some(c) => SectionOutcome { docs: c.docs, origin: Origin::Stale, gap: None, error_code: None },
+            Some(c) => SectionOutcome {
+                docs: c.docs,
+                origin: Origin::Stale,
+                gap: Some(stale_gap(label, NO_SEARCH_KEY)),
+                error_code: None,
+            },
             None => SectionOutcome {
                 docs: vec![],
                 origin: Origin::Failed,
@@ -100,12 +113,14 @@ pub async fn load_section(
     before_fetch();
     match collector::collect_section(state, asset, section, settings, api_key).await {
         Ok(data) => {
-            match serde_json::to_string(&data) {
-                Ok(json) => {
-                    let conn = state.db.lock().unwrap();
-                    let _ = cache_repo::put(&conn, &key, &asset.ticker, section.as_str(), &json, data.collected_at);
+            if !data.docs.is_empty() {
+                match serde_json::to_string(&data) {
+                    Ok(json) => {
+                        let conn = state.db.lock().unwrap();
+                        let _ = cache_repo::put(&conn, &key, &asset.ticker, section.as_str(), &json, data.collected_at);
+                    }
+                    Err(e) => log::warn!("não foi possível gravar o cache ({key}): {e}"),
                 }
-                Err(e) => log::warn!("não foi possível gravar o cache ({key}): {e}"),
             }
             let gap = data
                 .docs
@@ -116,7 +131,8 @@ pub async fn load_section(
         Err(e) => match cached {
             Some(c) => {
                 log::warn!("busca falhou ({key}), usando cache vencido: {}", e.code);
-                SectionOutcome { docs: c.docs, origin: Origin::Stale, gap: None, error_code: Some(e.code) }
+                let gap = Some(stale_gap(label, &e.message));
+                SectionOutcome { docs: c.docs, origin: Origin::Stale, gap, error_code: Some(e.code) }
             }
             None => SectionOutcome {
                 docs: vec![],
@@ -163,6 +179,24 @@ pub fn build_dataset(
     }
 }
 
+/// Escolhe o erro de uma consulta sem nenhuma fonte (design D33).
+/// `failures` traz o código e a mensagem de cada busca que falhou.
+fn no_sources_error(ticker: &str, gaps: &[Gap], pdf_failed: bool, has_key: bool, failures: &[AppError]) -> AppError {
+    let failure = |code: &str| failures.iter().find(|f| f.code == code);
+    if pdf_failed {
+        let parts: String = gaps.iter().map(|g| format!(" {}: {}.", g.label, g.reason.trim_end_matches('.'))).collect();
+        AppError::new("no_sources", format!("Nenhuma fonte disponível para {ticker}.{parts}"))
+    } else if !has_key {
+        AppError::new("search_key_required", "Grave a chave da Tavily nas Configurações para pesquisar na web, ou anexe um PDF.")
+    } else if failure("network").is_some() {
+        AppError::new("offline_no_cache", format!("Sem conexão com a internet e sem dados guardados para {ticker}."))
+    } else if let Some(f) = ["search_key_invalid", "search_quota", "source_unavailable"].into_iter().find_map(failure) {
+        f.clone()
+    } else {
+        AppError::new("no_sources", format!("Nenhuma fonte foi encontrada para {ticker}. Confira o código do ativo."))
+    }
+}
+
 pub async fn run(
     state: &AppState,
     input: ResearchInput,
@@ -197,50 +231,60 @@ pub async fn run(
             emit(ResearchEvent::Stage { stage: Stage::Collecting });
         }
     };
-    let mut gaps = Vec::new();
-    let mut outcomes = Vec::new();
-    for section in [SectionKind::Data, SectionKind::News] {
-        let out = load_section(state, &asset, section, &settings, search_key.as_deref(), input.force_refresh, mark_collecting).await;
-        if let Some(g) = &out.gap {
-            gaps.push(g.clone());
-        }
-        outcomes.push(out);
-        if cancel.is_cancelled() {
-            return Err(cancelled());
-        }
-    }
-    let news = outcomes.pop().unwrap();
-    let data = outcomes.pop().unwrap();
-
-    // 4. Busca dirigida pela pergunta.
-    let mut question_docs = Vec::new();
-    if !user_question.is_empty() {
-        match &search_key {
-            Some(key) => {
-                mark_collecting();
-                match collector::collect_question(state, &asset, &user_question, &settings, key).await {
-                    Ok(docs) => question_docs = docs,
-                    Err(e) => gaps.push(Gap { label: "Busca da pergunta".into(), reason: e.message }),
-                }
+    // Passos 3 a 5 em um só bloco: cancelar descarta a requisição ou a leitura em andamento (design D31).
+    let collect = async {
+        let mut gaps = Vec::new();
+        let mut failures = Vec::new();
+        let mut outcomes = Vec::new();
+        for section in [SectionKind::Data, SectionKind::News] {
+            let out = load_section(state, &asset, section, &settings, search_key.as_deref(), input.force_refresh, mark_collecting).await;
+            if let Some(g) = &out.gap {
+                gaps.push(g.clone());
             }
-            None => gaps.push(Gap { label: "Busca da pergunta".into(), reason: NO_SEARCH_KEY.into() }),
+            if let Some(code) = &out.error_code {
+                let reason = out.gap.as_ref().map(|g| g.reason.clone()).unwrap_or_default();
+                failures.push(AppError::new(code, reason));
+            }
+            outcomes.push(out);
         }
-        if cancel.is_cancelled() {
-            return Err(cancelled());
-        }
-    }
+        let news = outcomes.pop().unwrap();
+        let data = outcomes.pop().unwrap();
 
-    // 5. PDFs.
-    let mut pdf_docs = Vec::new();
-    if !input.pdf_paths.is_empty() {
-        emit(ResearchEvent::Stage { stage: Stage::ReadingPdfs });
-        let (docs, pdf_gaps) = pdf::read_pdfs(&input.pdf_paths, Utc::now()).await;
-        pdf_docs = docs;
-        gaps.extend(pdf_gaps);
-        if cancel.is_cancelled() {
-            return Err(cancelled());
+        // 4. Busca dirigida pela pergunta.
+        let mut question_docs = Vec::new();
+        if !user_question.is_empty() {
+            match &search_key {
+                Some(key) => {
+                    mark_collecting();
+                    match collector::collect_question(state, &asset, &user_question, &settings, key).await {
+                        Ok(docs) => question_docs = docs,
+                        Err(e) => {
+                            gaps.push(Gap { label: "Busca da pergunta".into(), reason: e.message.clone() });
+                            failures.push(e);
+                        }
+                    }
+                }
+                None => gaps.push(Gap { label: "Busca da pergunta".into(), reason: NO_SEARCH_KEY.into() }),
+            }
         }
-    }
+
+        // 5. PDFs.
+        let mut pdf_docs = Vec::new();
+        let mut pdf_failed = false;
+        if !input.pdf_paths.is_empty() {
+            emit(ResearchEvent::Stage { stage: Stage::ReadingPdfs });
+            let (docs, pdf_gaps) = pdf::read_pdfs(&input.pdf_paths, Utc::now()).await;
+            pdf_docs = docs;
+            pdf_failed = !pdf_gaps.is_empty();
+            gaps.extend(pdf_gaps);
+        }
+        (data, news, question_docs, pdf_docs, gaps, pdf_failed, failures)
+    };
+    let (data, news, question_docs, pdf_docs, gaps, pdf_failed, failures) = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => return Err(cancelled()),
+        collected = collect => collected,
+    };
 
     // 6. Dataset.
     let fetched = collecting.load(Ordering::SeqCst);
@@ -248,18 +292,8 @@ pub async fn run(
 
     // 7. Sem fontes, a consulta falha.
     if dataset.sources.is_empty() {
-        let t = &dataset.asset.ticker;
-        let codes: Vec<&str> = [&data, &news].iter().filter_map(|o| o.error_code.as_deref()).collect();
-        let msg = |code: &str| [&data, &news].iter().find(|o| o.error_code.as_deref() == Some(code)).and_then(|o| o.gap.clone());
-        return Err(if search_key.is_none() {
-            AppError::new("search_key_required", "Grave a chave da Tavily nas Configurações para pesquisar na web, ou anexe um PDF.")
-        } else if codes.contains(&"network") {
-            AppError::new("offline_no_cache", format!("Sem conexão com a internet e sem dados guardados para {t}."))
-        } else if let Some(code) = ["search_key_invalid", "search_quota"].into_iter().find(|c| codes.contains(c)) {
-            AppError::new(code, msg(code).map(|g| g.reason).unwrap_or_default())
-        } else {
-            AppError::new("no_sources", format!("Nenhuma fonte foi encontrada para {t}. Confira o código do ativo."))
-        });
+        let has_key = search_key.is_some();
+        return Err(no_sources_error(&dataset.asset.ticker, &dataset.gaps, pdf_failed, has_key, &failures));
     }
 
     // 8. Dados para a interface.
@@ -302,7 +336,7 @@ pub async fn run(
 
     // 11. Histórico.
     let mut result = ResearchResult {
-        analysis_id: 0,
+        analysis_id: None,
         dataset,
         question,
         analysis_text,
@@ -311,10 +345,11 @@ pub async fn run(
         ai_model: settings.ai_model.clone(),
         created_at: Utc::now(),
     };
-    result.analysis_id = {
-        let conn = state.db.lock().unwrap();
-        history_repo::insert(&conn, &result)?
-    };
+    // Sem histórico o resultado ainda vale: a interface avisa que não foi gravado.
+    let saved = history_repo::insert(&state.db.lock().unwrap(), &result);
+    result.analysis_id = saved
+        .map_err(|e| log::error!("não foi possível gravar a pesquisa no histórico: {}", e.code))
+        .ok();
     Ok(result)
 }
 

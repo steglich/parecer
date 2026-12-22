@@ -54,8 +54,7 @@ export class Research {
 
   protected setTicker(value: string): void {
     this.ticker.set(value);
-    const finished = !this.store.running() && (this.store.result() || this.store.error());
-    if (finished && this.lastTicker !== null && value.trim().toUpperCase() !== this.lastTicker) {
+    if (!this.store.running() && this.lastTicker !== null && value.trim().toUpperCase() !== this.lastTicker) {
       this.pdfPaths.set([]);
       this.lastTicker = null;
     }

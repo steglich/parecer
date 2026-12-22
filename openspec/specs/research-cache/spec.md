@@ -94,6 +94,10 @@ O sistema MUST gravar cada consulta concluída no histórico, com código, tipo 
 - **WHEN** o usuário abre a tela de Histórico sem ter feito consultas
 - **THEN** a tela mostra "Nenhuma pesquisa ainda"
 
+#### Scenario: Falha ao gravar no histórico
+- **WHEN** a consulta termina e a gravação no histórico falha
+- **THEN** a tela mostra o resultado completo, com análise e fontes, e o aviso "Não foi possível gravar esta pesquisa no histórico."
+
 ### Requirement: Limpeza dos dados locais
 O usuário MUST poder apagar o cache e o histórico pela tela de Configurações, com confirmação antes de apagar. As configurações e as chaves MUST NOT ser apagadas por essa ação.
 
@@ -104,3 +108,21 @@ O usuário MUST poder apagar o cache e o histórico pela tela de Configurações
 #### Scenario: Cancelar a limpeza
 - **WHEN** o usuário clica em "Limpar cache e histórico" e cancela a confirmação
 - **THEN** nada é apagado
+
+### Requirement: Busca vazia não entra no cache
+Uma busca que não trouxe nenhum resultado MUST NOT ser gravada no cache nem substituir uma entrada existente. Uma entrada vazia gravada por uma versão anterior MUST ser ignorada.
+
+#### Scenario: Repetir uma busca que voltou vazia
+- **WHEN** a busca de notícias de "PETR4" volta vazia e o usuário consulta "PETR4" de novo 5 minutos depois
+- **THEN** a busca de notícias é feita de novo
+
+#### Scenario: Entrada vazia antiga
+- **WHEN** o cache tem uma entrada válida, mas sem resultados, gravada por uma versão anterior
+- **THEN** o sistema faz a busca como se a entrada não existisse
+
+### Requirement: Falha ao abrir os dados locais
+Quando o banco local não puder ser aberto, o aplicativo MUST mostrar uma mensagem antes de fechar, com a pasta dos dados, e MUST NOT apagar nem recriar o arquivo existente.
+
+#### Scenario: Arquivo do banco danificado
+- **WHEN** o aplicativo abre e o arquivo do banco está danificado ou sem permissão de leitura
+- **THEN** uma janela mostra "Não foi possível abrir os dados do Parecer em <pasta>. Verifique o espaço em disco e as permissões da pasta.", o arquivo não é alterado e o aplicativo fecha quando o usuário confirma

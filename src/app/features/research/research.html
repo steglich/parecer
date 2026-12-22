@@ -11,13 +11,19 @@
         autocomplete="off"
         spellcheck="false"
         placeholder="PETR4"
+        [disabled]="store.running()"
         [ngModel]="ticker()"
         (ngModelChange)="setTicker($event)"
       />
     </label>
     <label class="tipo">
       Tipo
-      <select name="assetType" [ngModel]="assetType()" (ngModelChange)="assetType.set($event)">
+      <select
+        name="assetType"
+        [ngModel]="assetType()"
+        (ngModelChange)="assetType.set($event)"
+        [disabled]="store.running()"
+      >
         @for (t of types; track t.label) {
           <option [ngValue]="t.value">{{ t.label }}</option>
         }
@@ -33,6 +39,7 @@
       maxlength="500"
       [ngModel]="question()"
       (ngModelChange)="question.set($event)"
+      [disabled]="store.running()"
     ></textarea>
   </label>
 
@@ -54,7 +61,13 @@
   </div>
 
   <label class="caixa">
-    <input type="checkbox" name="forceRefresh" [ngModel]="forceRefresh()" (ngModelChange)="forceRefresh.set($event)" />
+    <input
+      type="checkbox"
+      name="forceRefresh"
+      [ngModel]="forceRefresh()"
+      (ngModelChange)="forceRefresh.set($event)"
+      [disabled]="store.running()"
+    />
     Atualizar dados
   </label>
 
@@ -73,6 +86,11 @@
   }
   @if (store.error(); as e) {
     <p class="erro" role="alert">{{ e.message }}</p>
+  }
+  @if (store.result(); as r) {
+    @if (r.analysisId === null) {
+      <p class="erro" role="status">Não foi possível gravar esta pesquisa no histórico.</p>
+    }
   }
   @if (store.dataset(); as ds) {
     <app-result-view
