@@ -11,7 +11,7 @@
 
 @if (aiUnavailable()) {
   <div class="ia-aviso">
-    <p>A análise por IA não está disponível agora. Veja abaixo as fontes coletadas.</p>
+    <p>A análise por IA não está disponível agora. Veja as fontes coletadas no painel Referências.</p>
     @if (aiError(); as e) {
       <p class="detalhe">{{ e.message }}</p>
     }
@@ -35,7 +35,6 @@
   <p class="situacao">{{ label }}</p>
 }
 
-<app-sources-list [sources]="ds.sources" />
 <app-gaps-list [gaps]="ds.gaps" />
 
 <p class="referencia">Data de referência: {{ formatDateTime(ds.queriedAt) }}</p>

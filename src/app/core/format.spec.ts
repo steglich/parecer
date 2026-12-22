@@ -1,4 +1,4 @@
-import { fileName, formatDateTime, formatPublished, kindLabel, typeLabel } from './format';
+import { fileName, formatDateTime, formatPublished, isAiUnavailable, kindLabel, typeLabel } from './format';
 
 describe('format', () => {
   it('formatDateTime', () => {
@@ -14,6 +14,11 @@ describe('format', () => {
   it('fileName', () => {
     expect(fileName('/home/u/docs/relatorio.pdf')).toBe('relatorio.pdf');
     expect(fileName('C:\\docs\\relatorio.pdf')).toBe('relatorio.pdf');
+  });
+
+  it('IA indisponível', () => {
+    expect((['failed', 'not_configured'] as const).map(isAiUnavailable)).toEqual([true, true]);
+    expect((['ok', 'partial', 'cancelled', null] as const).map(isAiUnavailable)).toEqual([false, false, false, false]);
   });
 
   it('rótulos', () => {

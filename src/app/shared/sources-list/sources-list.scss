@@ -1,5 +1,3 @@
-h2 { margin-top: 24px; }
-
 .fontes { list-style: none; margin: 0; padding: 0; }
 
 .fonte {
@@ -16,7 +14,7 @@ h2 { margin-top: 24px; }
 
 .num { font-weight: 600; font-variant-numeric: tabular-nums; }
 .tipo { font-size: 0.8rem; padding: 1px 6px; border-radius: 4px; background: var(--cor-hover); }
-.titulo { font-weight: 500; }
+.titulo { display: block; width: fit-content; max-width: 100%; margin: 4px 0; font-weight: 500; }
 a.titulo { color: var(--cor-link); }
 .meta { color: var(--cor-texto-suave); font-size: 0.85rem; }
 

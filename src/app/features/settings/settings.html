@@ -1,83 +1,85 @@
-<header class="pagina-cabecalho">
-  <h1>Configurações</h1>
-</header>
-<div class="pagina-corpo">
-  <section class="bloco">
-    <h2>Provedor de IA</h2>
-    <label>
-      URL base
-      <input type="text" [ngModel]="form().aiBaseUrl" (ngModelChange)="campo('aiBaseUrl', $event)" />
-    </label>
-    <label>
-      Modelo
-      <input type="text" [ngModel]="form().aiModel" (ngModelChange)="campo('aiModel', $event)" />
-    </label>
-    <label>
-      Tempo limite (segundos)
-      <input type="number" [ngModel]="form().aiTimeoutSecs" (ngModelChange)="campo('aiTimeoutSecs', $event)" />
-    </label>
-    <div class="acoes">
-      <button type="button" (click)="salvar()">Salvar</button>
-      <button type="button" (click)="testarConexao()">Testar conexão</button>
-    </div>
-    @if (avisoProvedor(); as a) {
-      <p class="aviso" [class.erro]="a.tipo === 'erro'" [attr.role]="a.tipo === 'erro' ? 'alert' : 'status'">{{ a.texto }}</p>
-    }
-  </section>
-
-  <section class="bloco">
-    <h2>Chaves</h2>
-    @if (view() && !view()!.vaultAvailable) {
-      <p class="aviso erro" role="alert">Cofre do sistema indisponível. A chave vale só até fechar o aplicativo.</p>
-    }
-    @for (k of chaves; track k.kind) {
-      <div class="chave">
-        <label>
-          {{ k.rotulo }}
-          <input
-            type="password"
-            autocomplete="off"
-            [ngModel]="chave()[k.kind]"
-            (ngModelChange)="digitarChave(k.kind, $event)"
-          />
-        </label>
-        <div class="acoes">
-          <button type="button" (click)="gravarChave(k.kind)">Gravar chave</button>
-          <button type="button" (click)="removerChave(k.kind)">Remover chave</button>
-          <span class="estado">{{ temChave(k.kind) ? 'Chave gravada' : 'Nenhuma chave gravada' }}</span>
-        </div>
-        @if (avisoChave()[k.kind]; as a) {
-          @if (a.tipo === 'erro') {
-            <p class="aviso erro" role="alert">{{ a.texto }}</p>
-          }
-        }
+<div class="painel">
+  <header class="pagina-cabecalho">
+    <h1>Configurações</h1>
+  </header>
+  <div class="pagina-corpo">
+    <section class="bloco">
+      <h2>Provedor de IA</h2>
+      <label>
+        URL base
+        <input type="text" [ngModel]="form().aiBaseUrl" (ngModelChange)="campo('aiBaseUrl', $event)" />
+      </label>
+      <label>
+        Modelo
+        <input type="text" [ngModel]="form().aiModel" (ngModelChange)="campo('aiModel', $event)" />
+      </label>
+      <label>
+        Tempo limite (segundos)
+        <input type="number" [ngModel]="form().aiTimeoutSecs" (ngModelChange)="campo('aiTimeoutSecs', $event)" />
+      </label>
+      <div class="acoes">
+        <button type="button" (click)="salvar()">Salvar</button>
+        <button type="button" (click)="testarConexao()">Testar conexão</button>
       </div>
-    }
-  </section>
+      @if (avisoProvedor(); as a) {
+        <p class="aviso" [class.erro]="a.tipo === 'erro'" [attr.role]="a.tipo === 'erro' ? 'alert' : 'status'">{{ a.texto }}</p>
+      }
+    </section>
 
-  <section class="bloco">
-    <h2>Busca na web</h2>
-    <label>
-      Resultados por busca
-      <input
-        type="number"
-        min="1"
-        max="10"
-        [ngModel]="form().searchMaxResults"
-        (ngModelChange)="campo('searchMaxResults', $event)"
-      />
-    </label>
-    <p class="ajuda">A busca usa a Tavily (tavily.com). Crie uma chave gratuita e grave-a no bloco Chaves.</p>
-  </section>
+    <section class="bloco">
+      <h2>Chaves</h2>
+      @if (view() && !view()!.vaultAvailable) {
+        <p class="aviso erro" role="alert">Cofre do sistema indisponível. A chave vale só até fechar o aplicativo.</p>
+      }
+      @for (k of chaves; track k.kind) {
+        <div class="chave">
+          <label>
+            {{ k.rotulo }}
+            <input
+              type="password"
+              autocomplete="off"
+              [ngModel]="chave()[k.kind]"
+              (ngModelChange)="digitarChave(k.kind, $event)"
+            />
+          </label>
+          <div class="acoes">
+            <button type="button" (click)="gravarChave(k.kind)">Gravar chave</button>
+            <button type="button" (click)="removerChave(k.kind)">Remover chave</button>
+            <span class="estado">{{ temChave(k.kind) ? 'Chave gravada' : 'Nenhuma chave gravada' }}</span>
+          </div>
+          @if (avisoChave()[k.kind]; as a) {
+            @if (a.tipo === 'erro') {
+              <p class="aviso erro" role="alert">{{ a.texto }}</p>
+            }
+          }
+        </div>
+      }
+    </section>
 
-  <section class="bloco">
-    <h2>Dados locais</h2>
-    <p class="ajuda">Apaga o cache das buscas e o histórico de pesquisas. As configurações e as chaves continuam gravadas.</p>
-    <div class="acoes">
-      <button type="button" (click)="limparDados()">Limpar cache e histórico</button>
-    </div>
-    @if (avisoDados(); as a) {
-      <p class="aviso" [class.erro]="a.tipo === 'erro'" [attr.role]="a.tipo === 'erro' ? 'alert' : 'status'">{{ a.texto }}</p>
-    }
-  </section>
+    <section class="bloco">
+      <h2>Busca na web</h2>
+      <label>
+        Resultados por busca
+        <input
+          type="number"
+          min="1"
+          max="10"
+          [ngModel]="form().searchMaxResults"
+          (ngModelChange)="campo('searchMaxResults', $event)"
+        />
+      </label>
+      <p class="ajuda">A busca usa a Tavily (tavily.com). Crie uma chave gratuita e grave-a no bloco Chaves.</p>
+    </section>
+
+    <section class="bloco">
+      <h2>Dados locais</h2>
+      <p class="ajuda">Apaga o cache das buscas e o histórico de pesquisas. As configurações e as chaves continuam gravadas.</p>
+      <div class="acoes">
+        <button type="button" (click)="limparDados()">Limpar cache e histórico</button>
+      </div>
+      @if (avisoDados(); as a) {
+        <p class="aviso" [class.erro]="a.tipo === 'erro'" [attr.role]="a.tipo === 'erro' ? 'alert' : 'status'">{{ a.texto }}</p>
+      }
+    </section>
+  </div>
 </div>

@@ -29,6 +29,9 @@ Digite o código do ativo (por exemplo PETR4, MXRF11, BOVA11 ou AAPL), escolha o
 souber, escreva uma pergunta opcional e clique em "Pesquisar". O app junta as fontes
 encontradas, mostra a análise da IA com citações numeradas e guarda a consulta no Histórico.
 
+As fontes ficam no painel "Referências", à direita da análise. O botão no canto do painel
+esconde e mostra a lista, e o app lembra a escolha na próxima abertura.
+
 Para haver fontes é preciso **uma chave da Tavily ou PDFs anexados**. Sem nenhum dos dois,
 o app não tem o que analisar.
 
@@ -114,7 +117,7 @@ app e remova a pasta acima.
 Os números e fatos vêm de **páginas da web de terceiros** e dos PDFs anexados, e não de
 uma base de cotações conferida. Uma página pode estar desatualizada ou errada, e a IA pode
 interpretar mal um trecho. Cada número na análise traz a fonte entre colchetes, como [1].
-Abra a fonte e confira antes de usar o número.
+Procure o mesmo número no painel "Referências", abra a fonte e confira antes de usar o dado.
 
 ### Não é recomendação de investimento
 

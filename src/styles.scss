@@ -86,6 +86,18 @@ input[type='checkbox'] { accent-color: var(--cor-destaque); }
   outline-offset: 2px;
 }
 
+// Coluna de conteúdo de cada tela, ao lado do painel de referências quando houver (design D48).
+.painel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--cor-fundo);
+}
+
 // Cada tela tem um cabeçalho fixo e um corpo, o único que rola (design D43).
 .pagina-cabecalho {
   flex-shrink: 0;

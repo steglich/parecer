@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { Backend } from '../../core/backend';
-import { ResearchResult } from '../../core/models';
+import { ResearchEvent, ResearchResult } from '../../core/models';
 import { Research } from './research';
 
 const result: ResearchResult = {
@@ -31,11 +31,15 @@ async function settle(fixture: ComponentFixture<Research>): Promise<void> {
 
 async function render() {
   // A consulta fica pendente até o teste resolver ou rejeitar.
-  const query = { resolve: (_: ResearchResult) => {}, reject: (_: unknown) => {} };
+  const query = {
+    resolve: (_: ResearchResult) => {},
+    reject: (_: unknown) => {},
+    emit: (_: ResearchEvent) => {},
+  };
   const backend: Partial<Backend> = {
     listHistory: async () => [],
-    researchAsset: () =>
-      new Promise<ResearchResult>((resolve, reject) => Object.assign(query, { resolve, reject })),
+    researchAsset: (_ticker, _type, _question, _paths, _refresh, emit) =>
+      new Promise<ResearchResult>((resolve, reject) => Object.assign(query, { resolve, reject, emit })),
     cancelResearch: async () => query.reject({ code: 'cancelled', message: 'Pesquisa cancelada.' }),
   };
   TestBed.configureTestingModule({
@@ -69,7 +73,36 @@ function pick(...paths: string[]): void {
 }
 
 describe('Research', () => {
+  beforeEach(() => localStorage.clear());
   afterEach(() => clearMocks());
+
+  it('mostra o painel só com resultado, desde o evento data', async () => {
+    const ui = await render();
+    const panel = () => ui.el.querySelector('app-references-panel');
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.click('Pesquisar');
+    expect(panel()).toBeNull();
+    ui.query.emit({ type: 'data', dataset: result.dataset });
+    await settle(ui.fixture);
+    expect(panel()).not.toBeNull();
+    expect(ui.button('Cancelar')).toBeDefined();
+    expect(panel()!.closest('[aria-live]')).toBeNull();
+  });
+
+  it('abre o painel escondido quando a IA falha', async () => {
+    localStorage.setItem('parecer.referencias', 'escondido');
+    const ui = await render();
+    const expanded = () => ui.el.querySelector('app-references-panel button')!.getAttribute('aria-expanded');
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.click('Pesquisar');
+    ui.query.emit({ type: 'data', dataset: result.dataset });
+    await settle(ui.fixture);
+    expect(expanded()).toBe('false');
+    ui.query.resolve({ ...result, aiStatus: 'failed' });
+    await settle(ui.fixture);
+    expect(expanded()).toBe('true');
+    expect(localStorage.getItem('parecer.referencias')).toBe('escondido');
+  });
 
   it('tem um só h1, no cabeçalho', async () => {
     const { el } = await render();

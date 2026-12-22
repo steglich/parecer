@@ -22,7 +22,7 @@ describe('ResultView', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('PETR4 · Ação');
     expect(text).toContain('Dados do cache · coleta mais antiga em 15/11/2026 14:30');
-    expect(text).toContain('A análise por IA não está disponível agora. Veja abaixo as fontes coletadas.');
+    expect(text).toContain('A análise por IA não está disponível agora. Veja as fontes coletadas no painel Referências.');
     expect(text).toContain('Data de referência: 15/11/2026 14:30');
   });
 });

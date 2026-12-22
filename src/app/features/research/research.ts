@@ -1,9 +1,10 @@
 import { afterNextRender, Component, computed, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { open } from '@tauri-apps/plugin-dialog';
-import { fileName } from '../../core/format';
+import { fileName, isAiUnavailable } from '../../core/format';
 import { AssetType, Stage } from '../../core/models';
 import { ResearchStore } from '../../core/research-store';
+import { ReferencesPanel } from '../../shared/references-panel/references-panel';
 import { ResultView } from '../../shared/result-view/result-view';
 
 const MAX_PDFS = 5;
@@ -16,7 +17,7 @@ const STAGE_LABELS: Record<Stage, string> = {
 };
 
 @Component({
-  imports: [FormsModule, ResultView],
+  imports: [FormsModule, ReferencesPanel, ResultView],
   selector: 'app-research',
   styleUrl: './research.scss',
   templateUrl: './research.html',
@@ -33,6 +34,7 @@ export class Research {
 
   protected readonly maxPdfs = MAX_PDFS;
   protected readonly fileName = fileName;
+  protected readonly isAiUnavailable = isAiUnavailable;
   protected readonly types: { value: AssetType | null; label: string }[] = [
     { value: null, label: 'Automático' },
     { value: 'acao', label: 'Ação' },

@@ -1,6 +1,6 @@
 // Funções puras de formatação para a interface (pt-BR, horário de Brasília).
 
-import { AssetType, SourceKind } from './models';
+import { AiStatus, AssetType, SourceKind } from './models';
 
 const TZ = 'America/Sao_Paulo';
 
@@ -41,4 +41,9 @@ export function kindLabel(kind: SourceKind): string {
 
 export function typeLabel(type: AssetType): string {
   return { acao: 'Ação', fii: 'FII', etf: 'ETF', bdr: 'BDR', outro: 'Tipo não identificado' }[type];
+}
+
+/** Sem análise por falha ou falta de configuração da IA. */
+export function isAiUnavailable(status: AiStatus | null): boolean {
+  return status === 'failed' || status === 'not_configured';
 }

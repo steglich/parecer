@@ -1,15 +1,16 @@
-<h2>Fontes</h2>
 <ol class="fontes">
   @for (s of sources(); track s.id) {
     <li class="fonte">
       <div class="linha">
         <span class="num">[{{ s.id }}]</span>
         <span class="tipo">{{ kindLabel(s.kind) }}</span>
-        @if (s.kind === 'pdf') {
-          <span class="titulo">{{ s.title }}</span>
-        } @else {
-          <a class="titulo" [href]="s.url" (click)="open($event, s.url)">{{ s.title }}</a>
-        }
+      </div>
+      @if (s.kind === 'pdf') {
+        <span class="titulo">{{ s.title }}</span>
+      } @else {
+        <a class="titulo" [href]="s.url" (click)="open($event, s.url)">{{ s.title }}</a>
+      }
+      <div class="linha">
         <span class="meta">{{ s.publisher }}</span>
         @if (s.publishedAt) {
           <span class="meta">Publicado em {{ formatPublished(s.publishedAt) }}</span>

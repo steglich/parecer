@@ -27,4 +27,16 @@ describe('MarkdownView', () => {
     const table = (fixture.nativeElement as HTMLElement).querySelector('table')!;
     expect(getComputedStyle(table).borderCollapse).toBe('collapse');
   });
+
+  it('dá rolagem própria às tabelas', async () => {
+    const fixture = TestBed.createComponent(MarkdownView);
+    fixture.componentRef.setInput('text', '| a |\n| - |\n| 1 |');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const table = getComputedStyle(el.querySelector('table')!);
+    expect(table.display).toBe('block');
+    expect(table.overflowX).toBe('auto');
+    expect(getComputedStyle(el.querySelector('td')!).overflowWrap).toBe('break-word');
+  });
 });

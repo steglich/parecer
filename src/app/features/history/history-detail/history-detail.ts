@@ -1,12 +1,13 @@
 import { Component, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Backend } from '../../../core/backend';
-import { formatDateTime } from '../../../core/format';
+import { formatDateTime, isAiUnavailable } from '../../../core/format';
 import { AppError, ResearchResult } from '../../../core/models';
+import { ReferencesPanel } from '../../../shared/references-panel/references-panel';
 import { ResultView } from '../../../shared/result-view/result-view';
 
 @Component({
-  imports: [RouterLink, ResultView],
+  imports: [ReferencesPanel, RouterLink, ResultView],
   selector: 'app-history-detail',
   styleUrl: './history-detail.scss',
   templateUrl: './history-detail.html',
@@ -19,6 +20,7 @@ export class HistoryDetail {
   protected readonly result = signal<ResearchResult | null>(null);
   protected readonly error = signal('');
   protected readonly formatDateTime = formatDateTime;
+  protected readonly isAiUnavailable = isAiUnavailable;
 
   private readonly body = viewChild<ElementRef<HTMLElement>>('corpo');
 

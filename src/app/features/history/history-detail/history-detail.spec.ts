@@ -8,7 +8,18 @@ const result = (id: number): ResearchResult => ({
   analysisId: id,
   dataset: {
     asset: { ticker: `ATIVO${id}`, assetType: 'acao', typeFromUser: false },
-    sources: [],
+    sources: [
+      {
+        id: 1,
+        kind: 'web',
+        title: `Fonte do item ${id}`,
+        url: 'https://exemplo.com/a',
+        publisher: 'exemplo.com',
+        publishedAt: null,
+        excerpt: 'trecho',
+        collectedAt: '2026-11-15T17:30:00Z',
+      },
+    ],
     gaps: [],
     fromCache: false,
     stale: false,
@@ -48,6 +59,22 @@ async function render() {
 }
 
 describe('HistoryDetail', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('mostra no painel as fontes do item aberto', async () => {
+    const ui = await render();
+    const panel = () => ui.el.querySelector('app-references-panel');
+    expect(panel()).toBeNull();
+    ui.pending[1].resolve(result(1));
+    await settle(ui.fixture);
+    expect(panel()!.textContent).toContain('Fonte do item 1');
+    await ui.open('2');
+    ui.pending[2].resolve(result(2));
+    await settle(ui.fixture);
+    expect(panel()!.textContent).toContain('Fonte do item 2');
+    expect(panel()!.textContent).not.toContain('Fonte do item 1');
+  });
+
   it('tem um só h1, no cabeçalho', async () => {
     const { el } = await render();
     expect(el.querySelectorAll('h1').length).toBe(1);

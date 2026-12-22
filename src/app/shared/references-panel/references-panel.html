@@ -1,0 +1,24 @@
+<aside aria-label="Referências" [class.escondido]="!visible()">
+  <div class="topo">
+    @if (visible()) {
+      <h2>Referências</h2>
+    }
+    <span class="quantidade">{{ sources().length }}</span>
+    <button
+      type="button"
+      aria-controls="referencias-lista"
+      [attr.aria-expanded]="visible()"
+      [attr.aria-label]="visible() ? 'Esconder referências' : 'Mostrar referências'"
+      [title]="visible() ? 'Esconder referências' : 'Mostrar referências'"
+      (click)="toggle()"
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M15 4v16" />
+      </svg>
+    </button>
+  </div>
+  <div id="referencias-lista" class="lista" [hidden]="!visible()">
+    <app-sources-list [sources]="sources()" />
+  </div>
+</aside>

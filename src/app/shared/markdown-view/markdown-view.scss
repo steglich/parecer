@@ -5,7 +5,8 @@
   :where(h1, h2, h3) { margin: 16px 0 8px; font-size: 1.1rem; }
   :where(p, ul, ol) { margin: 0 0 10px; }
   :where(pre) { white-space: pre-wrap; }
-  :where(table) { margin: 0 0 10px; border-collapse: collapse; }
-  :where(th, td) { border: 1px solid var(--cor-borda); padding: 4px 8px; }
+  // Tabela larga rola dentro do próprio bloco; `break-word` impede as colunas de encolher até um caractere.
+  :where(table) { display: block; max-width: 100%; overflow-x: auto; margin: 0 0 10px; border-collapse: collapse; }
+  :where(th, td) { overflow-wrap: break-word; border: 1px solid var(--cor-borda); padding: 4px 8px; }
   :where(a) { color: var(--cor-link); }
 }
