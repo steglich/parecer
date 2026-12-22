@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ask } from '@tauri-apps/plugin-dialog';
 import { Backend } from '../../core/backend';
+import { HistoryStore } from '../../core/history-store';
 import { AppError, SecretKind, Settings as SettingsModel, SettingsView } from '../../core/models';
 
 type Aviso = { tipo: 'ok' | 'erro'; texto: string } | null;
@@ -19,6 +20,7 @@ function mensagem(e: unknown): string {
 })
 export class Settings implements OnInit {
   private readonly backend = inject(Backend);
+  private readonly history = inject(HistoryStore);
 
   protected readonly form = signal<SettingsModel>({
     aiBaseUrl: '',
@@ -120,6 +122,7 @@ export class Settings implements OnInit {
     if (!ok) return;
     try {
       await this.backend.clearLocalData();
+      void this.history.reload();
       this.avisoDados.set({ tipo: 'ok', texto: 'Cache e histórico apagados' });
     } catch (e) {
       this.avisoDados.set({ tipo: 'erro', texto: mensagem(e) });

@@ -20,6 +20,12 @@ describe('History', () => {
     expect((await render([])).textContent).toContain('Nenhuma pesquisa ainda');
   });
 
+  it('tem um só h1, no cabeçalho', async () => {
+    const el = await render([]);
+    expect(el.querySelectorAll('h1').length).toBe(1);
+    expect(el.querySelector('.pagina-cabecalho h1')?.textContent).toBe('Histórico');
+  });
+
   it('mostra as linhas', async () => {
     const el = await render([
       { id: 2, ticker: 'PETR4', assetType: 'acao', question: 'q'.repeat(100), aiStatus: 'not_configured', createdAt: '2026-11-15T17:30:00Z' },
@@ -28,6 +34,6 @@ describe('History', () => {
     expect(text).toContain('PETR4');
     expect(text).toContain('IA não configurada');
     expect(text).toContain('q'.repeat(80) + '…');
-    expect(el.querySelector('a')?.getAttribute('href')).toContain('/historico/2');
+    expect(el.querySelector('.pagina-corpo a')?.getAttribute('href')).toContain('/historico/2');
   });
 });

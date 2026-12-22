@@ -1,11 +1,13 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Backend } from './backend';
+import { HistoryStore } from './history-store';
 import { AppError, AssetType, Dataset, ResearchResult, Stage } from './models';
 
 /** Estado da consulta em andamento. Vive fora das telas para sobreviver à troca de rota. */
 @Injectable({ providedIn: 'root' })
 export class ResearchStore {
   private readonly backend = inject(Backend);
+  private readonly history = inject(HistoryStore);
 
   readonly stage = signal<Stage | null>(null);
   readonly running = signal(false);
@@ -52,6 +54,7 @@ export class ResearchStore {
     } finally {
       this.running.set(false);
       this.stage.set(null);
+      void this.history.reload();
     }
   }
 

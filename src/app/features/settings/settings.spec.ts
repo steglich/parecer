@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { Backend } from '../../core/backend';
 import { SettingsView } from '../../core/models';
 import { Settings } from './settings';
@@ -19,7 +20,7 @@ async function settle(fixture: ComponentFixture<Settings>): Promise<void> {
 async function render(backend: Partial<Backend> = {}) {
   TestBed.configureTestingModule({
     imports: [Settings],
-    providers: [{ provide: Backend, useValue: { getSettings: async () => view, ...backend } }],
+    providers: [{ provide: Backend, useValue: { getSettings: async () => view, listHistory: async () => [], ...backend } }],
   });
   const fixture = TestBed.createComponent(Settings);
   await settle(fixture);
@@ -38,6 +39,28 @@ async function render(backend: Partial<Backend> = {}) {
 const cofre = 'Cofre do sistema indisponível. A chave vale só até fechar o aplicativo.';
 
 describe('Settings', () => {
+  afterEach(() => clearMocks());
+
+  it('tem um só h1, no cabeçalho', async () => {
+    const { el } = await render();
+    expect(el.querySelectorAll('h1').length).toBe(1);
+    expect(el.querySelector('.pagina-cabecalho h1')?.textContent).toBe('Configurações');
+  });
+
+  for (const resposta of ['Apagar', 'Cancelar']) {
+    it(`limpeza com a resposta "${resposta}"`, async () => {
+      mockIPC((cmd) => (cmd === 'plugin:dialog|message' ? resposta : undefined));
+      const chamadas: string[] = [];
+      const { fixture, el } = await render({
+        clearLocalData: async () => void chamadas.push('clearLocalData'),
+        listHistory: async () => (chamadas.push('listHistory'), []),
+      });
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Limpar cache e histórico')!.click();
+      await settle(fixture);
+      expect(chamadas).toEqual(resposta === 'Apagar' ? ['clearLocalData', 'listHistory'] : []);
+    });
+  }
+
   it('should create', async () => {
     expect((await render()).fixture.componentInstance).toBeTruthy();
   });

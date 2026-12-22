@@ -1,25 +1,28 @@
-<h1>Histórico</h1>
-
-@if (error()) {
-  <p class="erro" role="alert">{{ error() }}</p>
-}
-
-@if (items(); as list) {
-  @if (list.length === 0) {
-    <p class="vazio">Nenhuma pesquisa ainda</p>
-  } @else {
-    <ul class="lista">
-      @for (item of list; track item.id) {
-        <li>
-          <a [routerLink]="['/historico', item.id]">
-            <span class="codigo">{{ item.ticker }}</span>
-            <span class="tipo">{{ typeLabel(item.assetType) }}</span>
-            <span class="pergunta">{{ short(item.question) }}</span>
-            <span class="situacao" [class.ok]="item.aiStatus === 'ok'">{{ statusLabels[item.aiStatus] }}</span>
-            <span class="data">{{ formatDateTime(item.createdAt) }}</span>
-          </a>
-        </li>
-      }
-    </ul>
+<header class="pagina-cabecalho">
+  <h1>Histórico</h1>
+</header>
+<div class="pagina-corpo">
+  @if (error()) {
+    <p class="erro" role="alert">{{ error() }}</p>
   }
-}
+
+  @if (items(); as list) {
+    @if (list.length === 0) {
+      <p class="vazio">Nenhuma pesquisa ainda</p>
+    } @else {
+      <ul class="lista">
+        @for (item of list; track item.id) {
+          <li>
+            <a [routerLink]="['/historico', item.id]">
+              <span class="codigo">{{ item.ticker }}</span>
+              <span class="tipo">{{ typeLabel(item.assetType) }}</span>
+              <span class="pergunta">{{ short(item.question) }}</span>
+              <span class="situacao" [class.ok]="item.aiStatus === 'ok'">{{ statusLabels[item.aiStatus] }}</span>
+              <span class="data">{{ formatDateTime(item.createdAt) }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  }
+</div>

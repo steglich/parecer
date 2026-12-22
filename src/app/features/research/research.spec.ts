@@ -33,6 +33,7 @@ async function render() {
   // A consulta fica pendente até o teste resolver ou rejeitar.
   const query = { resolve: (_: ResearchResult) => {}, reject: (_: unknown) => {} };
   const backend: Partial<Backend> = {
+    listHistory: async () => [],
     researchAsset: () =>
       new Promise<ResearchResult>((resolve, reject) => Object.assign(query, { resolve, reject })),
     cancelResearch: async () => query.reject({ code: 'cancelled', message: 'Pesquisa cancelada.' }),
@@ -69,6 +70,12 @@ function pick(...paths: string[]): void {
 
 describe('Research', () => {
   afterEach(() => clearMocks());
+
+  it('tem um só h1, no cabeçalho', async () => {
+    const { el } = await render();
+    expect(el.querySelectorAll('h1').length).toBe(1);
+    expect(el.querySelector('.pagina-cabecalho h1')?.textContent).toBe('Pesquisa');
+  });
 
   it('botão desabilitado sem código', async () => {
     const ui = await render();

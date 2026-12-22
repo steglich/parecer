@@ -1,10 +1,16 @@
-<a routerLink="/historico" class="voltar">← Voltar</a>
+<header class="pagina-cabecalho">
+  <a routerLink="/historico" class="voltar">← Voltar</a>
+  <h1>Pesquisa gravada</h1>
+</header>
+<div #corpo class="pagina-corpo">
+  <div class="conteudo">
+    @if (error()) {
+      <p class="erro" role="alert">{{ error() }}</p>
+    }
 
-@if (error()) {
-  <p class="erro" role="alert">{{ error() }}</p>
-}
-
-@if (result(); as r) {
-  <p class="pergunta"><strong>Pergunta:</strong> {{ r.question }}</p>
-  <app-result-view [dataset]="r.dataset" [analysisText]="r.analysisText" [aiStatus]="r.aiStatus" [aiError]="r.aiError" />
-}
+    @if (result(); as r) {
+      <p class="pergunta"><strong>Pergunta:</strong> {{ r.question }}</p>
+      <app-result-view [dataset]="r.dataset" [analysisText]="r.analysisText" [aiStatus]="r.aiStatus" [aiError]="r.aiError" />
+    }
+  </div>
+</div>

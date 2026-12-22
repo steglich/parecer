@@ -1,0 +1,68 @@
+<nav class="menu" aria-label="Menu principal">
+  <p class="marca">Parecer</p>
+  <a
+    class="item"
+    routerLink="/"
+    routerLinkActive="ativo"
+    ariaCurrentWhenActive="page"
+    [routerLinkActiveOptions]="{ exact: true }"
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="M16 16l5 5" />
+    </svg>
+    Pesquisa
+  </a>
+  <a
+    class="item"
+    routerLink="/historico"
+    routerLinkActive="ativo"
+    ariaCurrentWhenActive="page"
+    [routerLinkActiveOptions]="{ exact: true }"
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+    Histórico
+  </a>
+  <a
+    class="item"
+    routerLink="/configuracoes"
+    routerLinkActive="ativo"
+    ariaCurrentWhenActive="page"
+  >
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+      <path d="M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="8" cy="12" r="2" />
+      <circle cx="14" cy="18" r="2" />
+    </svg>
+    Configurações
+  </a>
+
+  <h2>Recentes</h2>
+  @if (error()) {
+    <p class="aviso" role="alert">{{ error() }}</p>
+  } @else if (recent(); as list) {
+    @if (list.length === 0) {
+      <p class="aviso vazio">Nenhuma pesquisa ainda</p>
+    } @else {
+      <ul>
+        @for (r of list; track r.id) {
+          <li>
+            <a
+              [routerLink]="['/historico', r.id]"
+              routerLinkActive="ativo"
+              ariaCurrentWhenActive="page"
+              [title]="r.question"
+            >
+              <span class="codigo">{{ r.ticker }}</span>
+              <span class="data">{{ formatDateTime(r.createdAt) }}</span>
+            </a>
+          </li>
+        }
+      </ul>
+    }
+  }
+</nav>

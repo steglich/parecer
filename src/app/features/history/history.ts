@@ -1,8 +1,8 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Backend } from '../../core/backend';
 import { formatDateTime, typeLabel } from '../../core/format';
-import { AiStatus, AppError, HistoryItem } from '../../core/models';
+import { HistoryStore } from '../../core/history-store';
+import { AiStatus } from '../../core/models';
 
 export const AI_STATUS_LABELS: Record<AiStatus, string> = {
   ok: 'Concluída',
@@ -19,21 +19,17 @@ export const AI_STATUS_LABELS: Record<AiStatus, string> = {
   templateUrl: './history.html',
 })
 export class History implements OnInit {
-  private readonly backend = inject(Backend);
+  private readonly store = inject(HistoryStore);
 
-  protected readonly items = signal<HistoryItem[] | null>(null);
-  protected readonly error = signal('');
+  protected readonly items = this.store.items;
+  protected readonly error = this.store.error;
 
   protected readonly formatDateTime = formatDateTime;
   protected readonly typeLabel = typeLabel;
   protected readonly statusLabels = AI_STATUS_LABELS;
 
-  async ngOnInit(): Promise<void> {
-    try {
-      this.items.set(await this.backend.listHistory(100));
-    } catch (e) {
-      this.error.set((e as AppError)?.message ?? String(e));
-    }
+  ngOnInit(): void {
+    void this.store.reload();
   }
 
   protected short(text: string): string {

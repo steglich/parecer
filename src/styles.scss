@@ -85,3 +85,25 @@ input[type='checkbox'] { accent-color: var(--cor-destaque); }
   outline: 2px solid var(--cor-foco);
   outline-offset: 2px;
 }
+
+// Cada tela tem um cabeçalho fixo e um corpo, o único que rola (design D43).
+.pagina-cabecalho {
+  flex-shrink: 0;
+  padding: 16px 32px;
+  border-bottom: 1px solid var(--cor-borda);
+
+  h1 { margin: 0; }
+}
+
+.pagina-corpo {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: 24px 32px;
+}
+
+@media (max-width: 999px) {
+  .pagina-cabecalho { padding: 12px 20px; }
+  .pagina-corpo { padding: 20px; }
+}

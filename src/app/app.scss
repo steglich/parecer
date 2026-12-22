@@ -1,45 +1,15 @@
 .shell {
   display: flex;
   height: 100vh;
-}
-
-.menu {
-  position: sticky;
-  top: 0;
-  width: 220px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 20px 12px;
-  background: var(--cor-menu);
-  color: var(--cor-menu-texto);
-  --cor-foco: var(--cor-destaque);
-  border-right: 1px solid var(--cor-borda);
-
-  .marca {
-    font-size: 1.25rem;
-    margin: 0 8px 16px;
-  }
-
-  a {
-    padding: 8px 12px;
-    border-radius: 8px;
-    color: var(--cor-menu-texto);
-    text-decoration: none;
-
-    &:hover { background: var(--cor-menu-ativo); }
-
-    &.ativo {
-      background: var(--cor-menu-ativo);
-      color: var(--cor-destaque);
-      font-weight: 600;
-    }
-  }
+  padding: 6px;
+  gap: 6px;
+  background: var(--cor-moldura);
 }
 
 .conteudo {
   flex: 1;
-  overflow: auto;
-  padding: 24px 32px;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--cor-fundo);
 }

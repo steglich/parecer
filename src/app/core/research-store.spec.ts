@@ -16,6 +16,11 @@ const dataset: Dataset = {
 class FakeBackend {
   stages: string[] = [];
   fail: unknown = null;
+  historyCalls = 0;
+  async listHistory() {
+    this.historyCalls++;
+    return [];
+  }
   async researchAsset(
     _t: string,
     _a: unknown,
@@ -77,4 +82,14 @@ describe('ResearchStore', () => {
     await store.search('PETR4', null, '', [], false);
     expect(store.error()?.code).toBe('network');
   });
+
+  for (const fim of [null, { code: 'network', message: 'Sem conexão' }, { code: 'cancelled', message: 'x' }]) {
+    it(`recarrega o histórico ao fim da consulta (${fim?.code ?? 'sucesso'})`, async () => {
+      fake.fail = fim;
+      const p = store.search('PETR4', null, '', [], false);
+      expect(fake.historyCalls).toBe(0);
+      await p;
+      expect(fake.historyCalls).toBe(1);
+    });
+  }
 });
