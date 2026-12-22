@@ -10,14 +10,10 @@
   font-size: 0.85rem;
 
   &.vencido {
-    border-radius: 6px;
-    background: #fff8c5;
-    color: #6f5300;
+    border-radius: 10px;
+    background: var(--cor-aviso-fundo);
+    color: var(--cor-aviso-texto);
   }
-}
-
-@media (prefers-color-scheme: dark) {
-  .selo.vencido { background: #3b2e00; color: #f2cc60; }
 }
 
 .cabecalho { margin: 4px 0 12px; font-size: 1.3rem; }
@@ -25,7 +21,8 @@
 .ia-aviso {
   padding: 10px 12px;
   border: 1px solid var(--cor-borda);
-  border-radius: 8px;
+  border-radius: 10px;
+  background: var(--cor-superficie);
 
   p { margin: 0; }
   .detalhe { margin-top: 4px; color: var(--cor-texto-suave); font-size: 0.9rem; }

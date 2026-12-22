@@ -3,7 +3,8 @@
   margin-bottom: 24px;
   padding: 16px;
   border: 1px solid var(--cor-borda);
-  border-radius: 8px;
+  border-radius: 10px;
+  background: var(--cor-superficie);
 }
 
 label {
@@ -12,15 +13,6 @@ label {
   gap: 4px;
   margin-bottom: 12px;
   font-weight: 500;
-}
-
-input {
-  font: inherit;
-  padding: 6px 10px;
-  border: 1px solid var(--cor-borda);
-  border-radius: 6px;
-  background: var(--cor-fundo);
-  color: var(--cor-texto);
 }
 
 .acoes {
@@ -43,6 +35,6 @@ input {
 
 .ajuda { margin: 0; font-size: 0.9rem; }
 
-.aviso { margin: 12px 0 0; color: #1a7f37; }
-.aviso.erro { color: #cf222e; }
+.aviso { margin: 12px 0 0; color: var(--cor-ok); }
+.aviso.erro { color: var(--cor-erro); }
 

@@ -18,4 +18,13 @@ describe('MarkdownView', () => {
     expect(inner).toContain('<strong>oi</strong>');
     expect(inner).not.toContain('<script');
   });
+
+  it('aplica os estilos ao HTML inserido', async () => {
+    const fixture = TestBed.createComponent(MarkdownView);
+    fixture.componentRef.setInput('text', '| a |\n| - |\n| 1 |');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const table = (fixture.nativeElement as HTMLElement).querySelector('table')!;
+    expect(getComputedStyle(table).borderCollapse).toBe('collapse');
+  });
 });

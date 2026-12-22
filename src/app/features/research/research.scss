@@ -16,17 +16,6 @@ label {
   font-weight: 500;
 }
 
-input[type='text'],
-select,
-textarea {
-  font: inherit;
-  padding: 6px 10px;
-  border: 1px solid var(--cor-borda);
-  border-radius: 6px;
-  background: var(--cor-fundo);
-  color: var(--cor-texto);
-}
-
 textarea { resize: vertical; }
 
 .caixa {
@@ -57,4 +46,4 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .resultado { margin-top: 24px; max-width: 860px; }
 .etapa { color: var(--cor-texto-suave); }
-.erro { color: #cf222e; }
+.erro { color: var(--cor-erro); }

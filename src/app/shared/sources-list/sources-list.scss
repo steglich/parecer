@@ -17,7 +17,7 @@ h2 { margin-top: 24px; }
 .num { font-weight: 600; font-variant-numeric: tabular-nums; }
 .tipo { font-size: 0.8rem; padding: 1px 6px; border-radius: 4px; background: var(--cor-hover); }
 .titulo { font-weight: 500; }
-a.titulo { color: var(--cor-destaque); }
+a.titulo { color: var(--cor-link); }
 .meta { color: var(--cor-texto-suave); font-size: 0.85rem; }
 
 details { margin-top: 4px; }
@@ -29,7 +29,7 @@ pre {
   max-height: 320px;
   overflow: auto;
   padding: 8px;
-  background: var(--cor-menu);
-  border-radius: 6px;
+  background: var(--cor-superficie);
+  border-radius: 10px;
   font-size: 0.85rem;
 }

@@ -1,27 +1,25 @@
 :root {
-  --cor-fundo: #ffffff;
-  --cor-texto: #1f2328;
-  --cor-texto-suave: #59636e;
-  --cor-menu: #f6f8fa;
-  --cor-borda: #d1d9e0;
-  --cor-hover: #eaeef2;
-  --cor-destaque: #1f6feb;
-  --cor-sobre-destaque: #ffffff;
+  --cor-moldura: #0F0F0F;
+  --cor-fundo: #EEEADE;
+  --cor-superficie: #FBF8F0;
+  --cor-texto: #0F0F0F;
+  --cor-texto-suave: #5F5B50;
+  --cor-borda: #D8D2C2;
+  --cor-borda-campo: #8A8473;
+  --cor-hover: #E2DCCB;
+  --cor-destaque: #FF6200;
+  --cor-sobre-destaque: #0F0F0F;
+  --cor-link: #A84000;
+  --cor-menu: #232323;
+  --cor-menu-texto: #FBF8F0;
+  --cor-menu-texto-suave: #B5B0A3;
+  --cor-menu-ativo: #3A2417;
+  --cor-ok: #17692D;
+  --cor-erro: #B3261E;
+  --cor-aviso-fundo: #FFE9A8;
+  --cor-aviso-texto: #5C4400;
+  --cor-foco: #0F0F0F;
   color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --cor-fundo: #0d1117;
-    --cor-texto: #e6edf3;
-    --cor-texto-suave: #9198a1;
-    --cor-menu: #151b23;
-    --cor-borda: #3d444d;
-    --cor-hover: #262c36;
-    --cor-destaque: #1f6feb;
-    --cor-sobre-destaque: #ffffff;
-    color-scheme: dark;
-  }
 }
 
 * { box-sizing: border-box; }
@@ -30,22 +28,60 @@ html, body {
   margin: 0;
   background: var(--cor-fundo);
   color: var(--cor-texto);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  font-size: 15px;
+  font-family: "Chivo Mono Variable", ui-monospace, monospace;
+  font-size: 14px;
   line-height: 1.5;
 }
 
 h1 { font-size: 1.6rem; margin: 0 0 16px; }
 h2 { font-size: 1.2rem; margin: 0 0 12px; }
 
+pre, code { font-family: inherit; }
+
 button {
   font: inherit;
   padding: 6px 14px;
-  border-radius: 6px;
+  border-radius: 10px;
   border: 1px solid var(--cor-borda);
-  background: var(--cor-menu);
+  background: var(--cor-superficie);
   color: var(--cor-texto);
   cursor: pointer;
 
   &:hover { background: var(--cor-hover); }
+}
+
+input[type='text'],
+input[type='number'],
+input[type='password'],
+select,
+textarea {
+  font: inherit;
+  line-height: 1.5;
+  padding: 6px 10px;
+  border: 1px solid var(--cor-borda-campo);
+  border-radius: 8px;
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+}
+
+// O WebKitGTK ignora fundo e altura no select nativo; a seta é desenhada aqui.
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--cor-texto) 50%),
+    linear-gradient(135deg, var(--cor-texto) 50%, transparent 50%);
+  background-position: right 15px center, right 10px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+::placeholder { color: var(--cor-texto-suave); }
+
+input[type='checkbox'] { accent-color: var(--cor-destaque); }
+
+:focus-visible {
+  outline: 2px solid var(--cor-foco);
+  outline-offset: 2px;
 }

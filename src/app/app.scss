@@ -13,6 +13,8 @@
   gap: 4px;
   padding: 20px 12px;
   background: var(--cor-menu);
+  color: var(--cor-menu-texto);
+  --cor-foco: var(--cor-destaque);
   border-right: 1px solid var(--cor-borda);
 
   .marca {
@@ -22,15 +24,15 @@
 
   a {
     padding: 8px 12px;
-    border-radius: 6px;
-    color: var(--cor-texto);
+    border-radius: 8px;
+    color: var(--cor-menu-texto);
     text-decoration: none;
 
-    &:hover { background: var(--cor-hover); }
+    &:hover { background: var(--cor-menu-ativo); }
 
     &.ativo {
-      background: var(--cor-destaque);
-      color: var(--cor-sobre-destaque);
+      background: var(--cor-menu-ativo);
+      color: var(--cor-destaque);
       font-weight: 600;
     }
   }

@@ -1,4 +1,4 @@
-import { Component, effect, ElementRef, inject, input, OnDestroy, signal } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, OnDestroy, signal, ViewEncapsulation } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import DOMPurify from 'dompurify';
@@ -17,6 +17,8 @@ export function renderMarkdown(text: string): string {
   styleUrl: './markdown-view.scss',
   templateUrl: './markdown-view.html',
   host: { '(click)': 'onClick($event)' },
+  // O HTML entra por innerHTML e não recebe o atributo de encapsulamento.
+  encapsulation: ViewEncapsulation.None,
 })
 export class MarkdownView implements OnDestroy {
   readonly text = input('');

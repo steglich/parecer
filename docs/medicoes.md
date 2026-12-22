@@ -7,6 +7,10 @@ release bloqueava os estilos dos componentes. O instalador e a abertura foram me
 depois da correção, e os valores abaixo substituem os antigos (instalador de 5.063.484 bytes e
 mediana de 197 ms).
 
+O instalador e a abertura foram medidos mais uma vez depois da fase 9, que incluiu a fonte
+Chivo Mono no aplicativo. As tabelas trazem esses valores. Antes dela, eram 5.063.526 bytes e
+mediana de 203 ms.
+
 ## Máquina
 
 - Sistema: Ubuntu 24.04.4 LTS no WSL2 (kernel 6.18.58.1-microsoft-standard-WSL2), janela pelo WSLg
@@ -17,9 +21,9 @@ mediana de 197 ms).
 
 | Arquivo | Tamanho | Meta |
 | --- | --- | --- |
-| `src-tauri/target/release/bundle/deb/Parecer_0.1.0_amd64.deb` | 5.063.526 bytes (4,83 MiB) | < 20 MB ✓ |
+| `src-tauri/target/release/bundle/deb/Parecer_0.1.0_amd64.deb` | 5.198.978 bytes (4,96 MiB) | < 20 MB ✓ |
 
-A interface compilada (`dist/parecer/browser`) ocupa 444 KB.
+A interface compilada (`dist/parecer/browser`) ocupa 584 KB.
 
 ## Abertura
 
@@ -29,14 +33,17 @@ Tempo entre o início de `run()` no núcleo e a chamada de `app_ready` pela inte
 
 | Execução | Tempo |
 | --- | --- |
-| 1 | 369 ms |
-| 2 | 199 ms |
-| 3 | 204 ms |
-| 4 | 200 ms |
-| 5 | 203 ms |
+| 1 | 382 ms |
+| 2 | 198 ms |
+| 3 | 193 ms |
+| 4 | 197 ms |
+| 5 | 193 ms |
 
-**Mediana: 203 ms** (meta: < 2 s ✓). A primeira abertura é mais lenta por causa do cache
+**Mediana: 197 ms** (meta: < 2 s ✓). A primeira abertura é mais lenta por causa do cache
 de disco frio.
+
+Meça em uma sessão normal. Sem `DBUS_SESSION_BUS_ADDRESS` e `XDG_RUNTIME_DIR` no ambiente, o mesmo
+binário levou 18,7 s para abrir.
 
 ## Leitura de PDF grande
 
