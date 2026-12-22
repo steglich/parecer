@@ -11,6 +11,8 @@ export class ResearchStore {
 
   readonly stage = signal<Stage | null>(null);
   readonly running = signal(false);
+  /** Pedido enviado, exibido com o resultado (design D54). */
+  readonly request = signal<{ ticker: string; question: string } | null>(null);
   readonly dataset = signal<Dataset | null>(null);
   readonly analysisText = signal('');
   readonly result = signal<ResearchResult | null>(null);
@@ -23,6 +25,7 @@ export class ResearchStore {
     pdfPaths: string[],
     forceRefresh: boolean,
   ): Promise<void> {
+    this.request.set({ ticker: ticker.trim().toUpperCase(), question });
     this.stage.set(null);
     this.dataset.set(null);
     this.analysisText.set('');
@@ -50,6 +53,8 @@ export class ResearchStore {
       const err = e as Partial<AppError>;
       if (err?.code !== 'cancelled') {
         this.error.set({ code: err?.code ?? 'unknown', message: err?.message ?? String(e) });
+      } else if (!this.dataset()) {
+        this.request.set(null);
       }
     } finally {
       this.running.set(false);

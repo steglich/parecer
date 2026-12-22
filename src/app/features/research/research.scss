@@ -1,41 +1,102 @@
 :host { display: flex; gap: 6px; height: 100%; min-width: 0; }
 
-.formulario {
-  max-width: 640px;
+.coluna {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 6px;
 }
 
-.linha { display: flex; gap: 12px; flex-wrap: wrap; }
-.codigo { flex: 1 1 200px; }
-.tipo { flex: 0 1 180px; }
+// A análise é recriada a cada trecho; a âncora de rolagem se prenderia ao bloco seguinte e arrastaria a tela (design D56).
+.pagina-corpo { overflow-anchor: none; }
+
+.conteudo { max-width: 860px; }
+.orientacao { margin: 0; color: var(--cor-texto-suave); }
+app-request-bubble + .resultado { margin-top: 16px; }
+.erro { color: var(--cor-erro); }
+
+// Formulário no rodapé, com no máximo metade da altura; só os campos rolam (design D52).
+.entrada {
+  flex: 0 1 auto;
+  max-height: 50%;
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 8px 12px;
+}
+
+// Vazia não ocupa espaço, mas continua no DOM para o leitor de tela.
+.etapa {
+  flex-shrink: 0;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--cor-texto-suave);
+}
+
+// O espaçamento evita cortar o contorno de foco (2px a 2px de distância).
+.campos {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px;
+
+  > * { flex-shrink: 0; }
+}
+
+.linha { display: flex; gap: 8px; flex-wrap: wrap; }
+.codigo { flex: 1 1 120px; }
+.tipo { flex: 0 1 150px; }
 
 label {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
   font-weight: 500;
 }
 
-textarea { resize: vertical; }
+input[type='text'],
+select { width: 100%; min-width: 0; }
+
+textarea { resize: none; }
 
 .caixa {
   flex-direction: row;
   align-items: center;
+  align-self: flex-end;
   gap: 8px;
+  padding: 7px 0;
   font-weight: 400;
 }
 
 .anexos {
-  ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  ul { list-style: none; max-height: 72px; overflow: auto; margin: 0; padding: 4px; }
   li { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
+  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
-.pequeno { padding: 2px 8px; font-size: 0.85rem; }
-.ajuda { margin: 6px 0 0; color: var(--cor-texto-suave); font-size: 0.85rem; }
+.pequeno { flex-shrink: 0; padding: 2px 8px; font-size: 0.85rem; }
+.ajuda { margin: 0 0 4px; color: var(--cor-texto-suave); font-size: 0.85rem; }
+
+.acoes {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px;
+}
 
 .principal {
+  margin-left: auto;
   background: var(--cor-destaque);
   color: var(--cor-sobre-destaque);
   border-color: var(--cor-destaque);
@@ -45,7 +106,3 @@ textarea { resize: vertical; }
 }
 
 button:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.resultado { margin-top: 24px; max-width: 860px; }
-.etapa { color: var(--cor-texto-suave); }
-.erro { color: var(--cor-erro); }

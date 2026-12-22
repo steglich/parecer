@@ -16,6 +16,7 @@ const dataset: Dataset = {
 class FakeBackend {
   stages: string[] = [];
   fail: unknown = null;
+  sources = true;
   historyCalls = 0;
   async listHistory() {
     this.historyCalls++;
@@ -31,9 +32,11 @@ class FakeBackend {
   ): Promise<ResearchResult> {
     onEvent({ type: 'stage', stage: 'collecting' });
     this.stages.push(TestBed.inject(ResearchStore).stage() ?? '');
-    onEvent({ type: 'data', dataset });
-    onEvent({ type: 'delta', text: 'Olá' });
-    onEvent({ type: 'delta', text: ' mundo' });
+    if (this.sources) {
+      onEvent({ type: 'data', dataset });
+      onEvent({ type: 'delta', text: 'Olá' });
+      onEvent({ type: 'delta', text: ' mundo' });
+    }
     if (this.fail) throw this.fail;
     return {
       analysisId: 1,
@@ -82,6 +85,27 @@ describe('ResearchStore', () => {
     await store.search('PETR4', null, '', [], false);
     expect(store.error()?.code).toBe('network');
   });
+
+  it('guarda o pedido durante a consulta e depois do fim', async () => {
+    const pedido = { ticker: 'PETR4', question: ' Dividendos? ' };
+    const p = store.search(' petr4 ', null, ' Dividendos? ', [], false);
+    expect(store.request()).toEqual(pedido);
+    await p;
+    expect(store.request()).toEqual(pedido);
+  });
+
+  for (const [nome, code, sources, mantido] of [
+    ['mantém o pedido depois de um erro', 'network', false, true],
+    ['descarta o pedido cancelado sem fontes', 'cancelled', false, false],
+    ['mantém o pedido cancelado com fontes', 'cancelled', true, true],
+  ] as const) {
+    it(nome, async () => {
+      fake.fail = { code, message: 'x' };
+      fake.sources = sources;
+      await store.search('PETR4', null, '', [], false);
+      expect(store.request()).toEqual(mantido ? { ticker: 'PETR4', question: '' } : null);
+    });
+  }
 
   for (const fim of [null, { code: 'network', message: 'Sem conexão' }, { code: 'cancelled', message: 'x' }]) {
     it(`recarrega o histórico ao fim da consulta (${fim?.code ?? 'sucesso'})`, async () => {

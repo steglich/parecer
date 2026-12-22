@@ -1,80 +1,114 @@
-<div class="painel">
-  <header class="pagina-cabecalho">
-    <h1>Pesquisa</h1>
-  </header>
-  <div class="pagina-corpo">
-    <form class="formulario" (ngSubmit)="submit()">
-      <div class="linha">
-        <label class="codigo">
-          Código do ativo
-          <input
-            #tickerInput
-            type="text"
-            name="ticker"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="PETR4"
-            [disabled]="store.running()"
-            [ngModel]="ticker()"
-            (ngModelChange)="setTicker($event)"
-          />
-        </label>
-        <label class="tipo">
-          Tipo
-          <select
-            name="assetType"
-            [ngModel]="assetType()"
-            (ngModelChange)="assetType.set($event)"
-            [disabled]="store.running()"
-          >
-            @for (t of types; track t.label) {
-              <option [ngValue]="t.value">{{ t.label }}</option>
+<div class="coluna">
+  <div class="painel">
+    <header class="pagina-cabecalho">
+      <h1>Pesquisa</h1>
+    </header>
+    <div #corpo class="pagina-corpo">
+      <div class="conteudo">
+        @if (!store.running() && !store.dataset() && !store.error()) {
+          <p class="orientacao">Digite o código de um ativo para começar.</p>
+        }
+        @if (store.request(); as p) {
+          <app-request-bubble [ticker]="p.ticker" [question]="p.question" />
+        }
+        <section class="resultado" aria-live="polite">
+          @if (store.error(); as e) {
+            <p class="erro" role="alert">{{ e.message }}</p>
+          }
+          @if (store.result(); as r) {
+            @if (r.analysisId === null) {
+              <p class="erro" role="status">Não foi possível gravar esta pesquisa no histórico.</p>
             }
-          </select>
-        </label>
+          }
+          @if (store.dataset(); as ds) {
+            <app-result-view
+              [dataset]="ds"
+              [analysisText]="store.analysisText()"
+              [aiStatus]="store.result()?.aiStatus ?? null"
+              [aiError]="store.result()?.aiError ?? null"
+            />
+          }
+        </section>
       </div>
+    </div>
+  </div>
 
-      <label>
-        Pergunta (opcional)
-        <textarea
-          name="question"
-          rows="3"
-          maxlength="500"
-          [ngModel]="question()"
-          (ngModelChange)="question.set($event)"
-          [disabled]="store.running()"
-        ></textarea>
-      </label>
+  <div class="painel entrada">
+    <form (ngSubmit)="submit()">
+      <p class="etapa" role="status">{{ store.running() ? stageLabel() : '' }}</p>
 
-      <div class="anexos">
-        <button type="button" (click)="attach()" [disabled]="pdfPaths().length >= maxPdfs || store.running()">
-          Anexar PDF
-        </button>
+      <div class="campos">
+        <div class="linha">
+          <label class="codigo">
+            Código do ativo
+            <input
+              #tickerInput
+              type="text"
+              name="ticker"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="PETR4"
+              [disabled]="store.running()"
+              [ngModel]="ticker()"
+              (ngModelChange)="setTicker($event)"
+            />
+          </label>
+          <label class="tipo">
+            Tipo
+            <select
+              name="assetType"
+              [ngModel]="assetType()"
+              (ngModelChange)="assetType.set($event)"
+              [disabled]="store.running()"
+            >
+              @for (t of types; track t.label) {
+                <option [ngValue]="t.value">{{ t.label }}</option>
+              }
+            </select>
+          </label>
+          <label class="caixa">
+            <input
+              type="checkbox"
+              name="forceRefresh"
+              [ngModel]="forceRefresh()"
+              (ngModelChange)="forceRefresh.set($event)"
+              [disabled]="store.running()"
+            />
+            Atualizar dados
+          </label>
+        </div>
+
+        <label>
+          Pergunta (opcional)
+          <textarea
+            name="question"
+            rows="2"
+            maxlength="500"
+            [ngModel]="question()"
+            (ngModelChange)="question.set($event)"
+            [disabled]="store.running()"
+          ></textarea>
+        </label>
+
         @if (pdfPaths().length) {
-          <ul>
-            @for (p of pdfPaths(); track p) {
-              <li>
-                <span>{{ fileName(p) }}</span>
-                <button type="button" class="pequeno" (click)="remove(p)" [disabled]="store.running()">Remover</button>
-              </li>
-            }
-          </ul>
-          <p class="ajuda">O texto dos PDFs anexados é enviado ao provedor de IA configurado.</p>
+          <div class="anexos">
+            <p class="ajuda">O texto dos PDFs anexados é enviado ao provedor de IA configurado.</p>
+            <ul>
+              @for (p of pdfPaths(); track p) {
+                <li>
+                  <span>{{ fileName(p) }}</span>
+                  <button type="button" class="pequeno" (click)="remove(p)" [disabled]="store.running()">Remover</button>
+                </li>
+              }
+            </ul>
+          </div>
         }
       </div>
 
-      <label class="caixa">
-        <input
-          type="checkbox"
-          name="forceRefresh"
-          [ngModel]="forceRefresh()"
-          (ngModelChange)="forceRefresh.set($event)"
-          [disabled]="store.running()"
-        />
-        Atualizar dados
-      </label>
-
       <div class="acoes">
+        <button type="button" (click)="attach()" [disabled]="pdfPaths().length >= maxPdfs || store.running()">
+          Anexar PDF
+        </button>
         @if (store.running()) {
           <button type="button" class="principal" (click)="cancel()">Cancelar</button>
         } @else {
@@ -82,28 +116,6 @@
         }
       </div>
     </form>
-
-    <section class="resultado" aria-live="polite">
-      @if (store.running() && stageLabel()) {
-        <p class="etapa">{{ stageLabel() }}</p>
-      }
-      @if (store.error(); as e) {
-        <p class="erro" role="alert">{{ e.message }}</p>
-      }
-      @if (store.result(); as r) {
-        @if (r.analysisId === null) {
-          <p class="erro" role="status">Não foi possível gravar esta pesquisa no histórico.</p>
-        }
-      }
-      @if (store.dataset(); as ds) {
-        <app-result-view
-          [dataset]="ds"
-          [analysisText]="store.analysisText()"
-          [aiStatus]="store.result()?.aiStatus ?? null"
-          [aiError]="store.result()?.aiError ?? null"
-        />
-      }
-    </section>
   </div>
 </div>
 @if (store.dataset(); as ds) {

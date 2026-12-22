@@ -196,4 +196,93 @@ describe('Research', () => {
       }
     });
   }
+
+  const balao = (el: HTMLElement) => el.querySelector('app-request-bubble');
+  const orientacao = 'Digite o código de um ativo para começar.';
+
+  it('mantém o balão com o pedido enviado depois de alterar o formulário', async () => {
+    const ui = await render();
+    await ui.fill(ui.code(), 'petr4');
+    await ui.click('Pesquisar');
+    expect(balao(ui.el)!.textContent).toContain('PETR4');
+    ui.query.resolve(result);
+    await settle(ui.fixture);
+    await ui.fill(ui.code(), 'VALE3');
+    expect(balao(ui.el)!.textContent).toContain('PETR4');
+    expect(balao(ui.el)!.textContent).not.toContain('VALE3');
+    expect(balao(ui.el)!.closest('[aria-live]')).toBeNull();
+  });
+
+  it('mostra o balão ao recriar a tela com a consulta no store', async () => {
+    const ui = await render();
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.fill(ui.question(), 'Dividendos?');
+    await ui.click('Pesquisar');
+    ui.fixture.destroy();
+    const fixture = TestBed.createComponent(Research);
+    await settle(fixture);
+    const bubble = balao(fixture.nativeElement)!;
+    expect(bubble.textContent).toContain('PETR4');
+    expect(bubble.textContent).toContain('Dividendos?');
+  });
+
+  it('mostra a etapa no painel do formulário, fora do resultado', async () => {
+    const ui = await render();
+    const etapa = () => ui.el.querySelector('form [role="status"]')!;
+    expect(etapa().textContent).toBe('');
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.click('Pesquisar');
+    ui.query.emit({ type: 'stage', stage: 'analyzing' });
+    await settle(ui.fixture);
+    expect(etapa().textContent).toBe('Gerando análise…');
+    expect(etapa().closest('.resultado')).toBeNull();
+    ui.query.resolve(result);
+    await settle(ui.fixture);
+    expect(etapa().textContent).toBe('');
+  });
+
+  it('deixa os botões de ação fora da área que rola', async () => {
+    const ui = await render();
+    for (const label of ['Anexar PDF', 'Pesquisar']) {
+      expect(ui.button(label)!.closest('form')).not.toBeNull();
+      expect(ui.button(label)!.closest('.campos')).toBeNull();
+    }
+  });
+
+  it('orienta na primeira abertura e não durante a consulta', async () => {
+    const ui = await render();
+    expect(ui.el.textContent).toContain(orientacao);
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.click('Pesquisar');
+    expect(ui.el.textContent).not.toContain(orientacao);
+  });
+
+  it('não orienta quando a consulta falha', async () => {
+    const ui = await render();
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.click('Pesquisar');
+    ui.query.reject({ code: 'x', message: 'falhou' });
+    await settle(ui.fixture);
+    expect(ui.el.textContent).not.toContain(orientacao);
+    expect(balao(ui.el)).not.toBeNull();
+  });
+
+  it('volta a orientar ao cancelar antes das fontes', async () => {
+    const ui = await render();
+    await ui.fill(ui.code(), 'PETR4');
+    await ui.click('Pesquisar');
+    await ui.click('Cancelar');
+    expect(ui.el.textContent).toContain(orientacao);
+    expect(balao(ui.el)).toBeNull();
+  });
+
+  it('mostra o aviso de envio antes da lista, só quando há anexo', async () => {
+    const ui = await render();
+    const aviso = () => ui.el.querySelector('.anexos .ajuda');
+    expect(aviso()).toBeNull();
+    pick('/d/a.pdf');
+    await ui.click('Anexar PDF');
+    expect(aviso()?.textContent).toContain('O texto dos PDFs anexados é enviado');
+    expect(aviso()?.nextElementSibling?.tagName).toBe('UL');
+  });
 });

@@ -5,6 +5,7 @@ import { fileName, isAiUnavailable } from '../../core/format';
 import { AssetType, Stage } from '../../core/models';
 import { ResearchStore } from '../../core/research-store';
 import { ReferencesPanel } from '../../shared/references-panel/references-panel';
+import { RequestBubble } from '../../shared/request-bubble/request-bubble';
 import { ResultView } from '../../shared/result-view/result-view';
 
 const MAX_PDFS = 5;
@@ -17,7 +18,7 @@ const STAGE_LABELS: Record<Stage, string> = {
 };
 
 @Component({
-  imports: [FormsModule, ReferencesPanel, ResultView],
+  imports: [FormsModule, ReferencesPanel, RequestBubble, ResultView],
   selector: 'app-research',
   styleUrl: './research.scss',
   templateUrl: './research.html',
@@ -49,6 +50,7 @@ export class Research {
   });
 
   private readonly tickerInput = viewChild<ElementRef<HTMLInputElement>>('tickerInput');
+  private readonly body = viewChild<ElementRef<HTMLElement>>('corpo');
 
   constructor() {
     afterNextRender(() => this.tickerInput()?.nativeElement.focus());
@@ -81,6 +83,8 @@ export class Research {
   protected async submit(): Promise<void> {
     if (this.store.running() || !this.ticker().trim()) return;
     this.lastTicker = this.ticker().trim().toUpperCase();
+    const body = this.body()?.nativeElement;
+    if (body) body.scrollTop = 0;
     await this.store.search(this.ticker(), this.assetType(), this.question(), this.pdfPaths(), this.forceRefresh());
   }
 

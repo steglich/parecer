@@ -1,5 +1,5 @@
 :host { display: flex; gap: 6px; height: 100%; min-width: 0; }
 .conteudo { max-width: 860px; }
 .voltar { display: inline-block; margin-bottom: 4px; color: var(--cor-link); text-decoration: none; }
-.pergunta { color: var(--cor-texto-suave); }
+app-result-view { margin-top: 16px; }
 .erro { color: var(--cor-erro); }

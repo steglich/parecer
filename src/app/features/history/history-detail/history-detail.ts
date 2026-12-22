@@ -4,10 +4,11 @@ import { Backend } from '../../../core/backend';
 import { formatDateTime, isAiUnavailable } from '../../../core/format';
 import { AppError, ResearchResult } from '../../../core/models';
 import { ReferencesPanel } from '../../../shared/references-panel/references-panel';
+import { RequestBubble } from '../../../shared/request-bubble/request-bubble';
 import { ResultView } from '../../../shared/result-view/result-view';
 
 @Component({
-  imports: [ReferencesPanel, RouterLink, ResultView],
+  imports: [ReferencesPanel, RequestBubble, RouterLink, ResultView],
   selector: 'app-history-detail',
   styleUrl: './history-detail.scss',
   templateUrl: './history-detail.html',

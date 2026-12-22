@@ -1,0 +1,15 @@
+:host { display: flex; justify-content: flex-end; }
+
+.balao {
+  max-width: 75%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--cor-destaque);
+  color: var(--cor-sobre-destaque);
+  overflow-wrap: anywhere;
+}
+
+strong { display: block; }
+
+// Só no texto do usuário, para a formatação do template não aparecer no balão.
+.pergunta { white-space: pre-wrap; }

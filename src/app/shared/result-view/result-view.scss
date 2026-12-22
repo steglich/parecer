@@ -1,4 +1,10 @@
-:host { display: block; }
+:host {
+  display: block;
+  padding: 16px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 10px;
+  background: var(--cor-superficie);
+}
 
 .selo {
   display: inline-block;

@@ -34,7 +34,7 @@ O painel do formulário tem `max-height: 50%` com rolagem interna, e a lista de 
 
 - Primeira linha: código, tipo e "Atualizar dados".
 - Segunda linha: pergunta, com 2 linhas de altura.
-- Terceira linha: "Anexar PDF" à esquerda e "Pesquisar" ou "Cancelar" à direita. Os anexos e o aviso de envio ficam logo acima dela.
+- Terceira linha: "Anexar PDF" à esquerda e "Pesquisar" ou "Cancelar" à direita. O aviso de envio e os anexos, nessa ordem, ficam logo acima dela. Só os campos e os anexos rolam: a etapa e esta linha ficam sempre visíveis.
 
 Os rótulos continuam visíveis e os botões mantêm o texto. A referência usa só ícones, mas a spec cita os botões pelo nome, e os testes os encontram assim. Enter na pergunta continua inserindo uma linha.
 
@@ -55,6 +55,8 @@ No detalhe do Histórico, ele substitui a linha "Pergunta:". Ali a consulta sem 
 A etapa vai para o topo do painel do formulário, em um elemento com `role="status"`, e sai da região `aria-live` do resultado. O erro da consulta e o aviso de histórico não gravado continuam na área do resultado. O resultado fica em um bloco `--cor-superficie`.
 
 A tela não rola sozinha enquanto o texto chega, para não atrapalhar a leitura. Ao iniciar uma consulta, a área do resultado volta ao topo.
+
+A área do resultado usa `overflow-anchor: none`. A análise é recriada a cada trecho, e a âncora de rolagem do navegador se prenderia ao bloco seguinte e arrastaria a tela junto com o texto.
 
 ## Risks / Trade-offs
 

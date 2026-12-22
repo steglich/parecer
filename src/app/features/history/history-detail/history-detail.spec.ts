@@ -81,6 +81,16 @@ describe('HistoryDetail', () => {
     expect(el.querySelector('.pagina-cabecalho h1')?.textContent).toBe('Pesquisa gravada');
   });
 
+  it('mostra o pedido gravado no balão, acima do resultado', async () => {
+    const ui = await render();
+    ui.pending[1].resolve(result(1));
+    await settle(ui.fixture);
+    const balao = ui.el.querySelector('app-request-bubble')!;
+    expect(balao.querySelector('strong')?.textContent).toBe('ATIVO1');
+    expect(balao.querySelector('.pergunta')?.textContent).toBe('Pergunta 1');
+    expect(balao.nextElementSibling?.tagName).toBe('APP-RESULT-VIEW');
+  });
+
   it('limpa o item anterior ao trocar o id', async () => {
     const ui = await render();
     ui.pending[1].resolve(result(1));
