@@ -6,11 +6,14 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 use crate::collector::http::DomainLimiter;
+use crate::secrets::{SystemVault, Vault};
 
 /// Estado global do app, registrado com `app.manage`.
 pub struct AppState {
     pub db: Mutex<rusqlite::Connection>,
     pub http: reqwest::Client,
+    /// Cofre do sistema (os testes usam um em memória).
+    pub vault: Box<dyn Vault>,
     /// Usado só quando o cofre do sistema falha.
     pub session_secrets: Mutex<HashMap<String, String>>,
     pub vault_available: AtomicBool,
@@ -23,9 +26,18 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(db: rusqlite::Connection, search_base_url: impl Into<String>) -> Self {
+        Self::with_vault(db, search_base_url, Box::new(SystemVault))
+    }
+
+    fn with_vault(
+        db: rusqlite::Connection,
+        search_base_url: impl Into<String>,
+        vault: Box<dyn Vault>,
+    ) -> Self {
         Self {
             db: Mutex::new(db),
             http: build_http(),
+            vault,
             session_secrets: Mutex::new(HashMap::new()),
             vault_available: AtomicBool::new(true),
             limiter: DomainLimiter::new(),
@@ -36,7 +48,8 @@ impl AppState {
 
     #[cfg(test)]
     pub fn for_tests(search_base_url: &str) -> Self {
-        Self::new(crate::db::test_conn(), search_base_url)
+        let vault = Box::new(crate::secrets::MemoryVault::default());
+        Self::with_vault(crate::db::test_conn(), search_base_url, vault)
     }
 }
 
