@@ -3,7 +3,7 @@
 use chrono::{DateTime, Utc};
 use chrono_tz::America::Sao_Paulo;
 
-use crate::models::{AssetType, Dataset, SourceKind};
+use crate::models::{AssetType, Dataset, SearchKind, SourceKind};
 
 const SYSTEM: &str = "Você é um assistente de pesquisa de investimentos. Explique informações sobre ativos financeiros em português do Brasil, com linguagem clara para investidores pessoa física.
 
@@ -41,13 +41,32 @@ fn source_kind_label(k: SourceKind) -> &'static str {
     }
 }
 
+/// Linha das buscas que a interpretação dispensou; vazia em pesquisas antigas.
+fn skipped_line(searches: Option<&[SearchKind]>) -> String {
+    let Some(searches) = searches else { return String::new() };
+    let skipped: Vec<&str> = [
+        (SearchKind::Data, "Dados do ativo"),
+        (SearchKind::News, "Notícias"),
+        (SearchKind::Question, "Busca da pergunta"),
+    ]
+    .into_iter()
+    .filter(|(kind, _)| !searches.contains(kind))
+    .map(|(_, label)| label)
+    .collect();
+    if skipped.is_empty() {
+        return String::new();
+    }
+    format!("Buscas não feitas por não parecerem necessárias: {}\n", skipped.join(", "))
+}
+
 /// Devolve `(system, user)`.
 pub fn build_messages(dataset: &Dataset, question: &str) -> (String, String) {
     let mut user = format!(
-        "Data da consulta: {}\nAtivo: {}\nTipo: {}\n\n## Fontes\n\n",
+        "Data da consulta: {}\nAtivo: {}\nTipo: {}\n{}\n## Fontes\n\n",
         format_datetime_br(dataset.queried_at),
         dataset.asset.ticker,
         asset_type_label(dataset.asset.asset_type),
+        skipped_line(dataset.searches.as_deref()),
     );
     let fontes: Vec<String> = dataset
         .sources
@@ -114,6 +133,7 @@ mod tests {
             stale: false,
             oldest_collected_at: t(),
             queried_at: t(),
+            searches: None,
         }
     }
 
@@ -150,6 +170,20 @@ mod tests {
         let (_, user) = build_messages(&dataset(AssetType::Acao, gaps), "q");
         assert!(user.contains("- Notícias: A busca falhou"));
         assert!(!user.contains("Nada a registrar"));
+    }
+
+    #[test]
+    fn buscas_dispensadas() {
+        let mut ds = dataset(AssetType::Acao, vec![]);
+        let line = "Buscas não feitas por não parecerem necessárias:";
+        assert!(!build_messages(&ds, "q").1.contains(line));
+        ds.searches = Some(vec![SearchKind::Data, SearchKind::News, SearchKind::Question]);
+        assert!(!build_messages(&ds, "q").1.contains(line));
+        ds.searches = Some(vec![SearchKind::Data, SearchKind::Question]);
+        let (_, user) = build_messages(&ds, "q");
+        let at = user.find(&format!("{line} Notícias\n")).unwrap();
+        assert!(at < user.find("## Não foi possível coletar").unwrap());
+        assert!(user.contains("Nada a registrar"));
     }
 
     #[test]

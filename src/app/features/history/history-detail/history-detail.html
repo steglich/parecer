@@ -10,7 +10,7 @@
       }
 
       @if (result(); as r) {
-        <app-request-bubble [ticker]="r.dataset.asset.ticker" [question]="r.question" />
+        <app-request-bubble [text]="r.question" [asset]="r.dataset.asset" [searches]="r.dataset.searches" />
         <app-result-view [dataset]="r.dataset" [analysisText]="r.analysisText" [aiStatus]="r.aiStatus" [aiError]="r.aiError" />
       }
     </div>

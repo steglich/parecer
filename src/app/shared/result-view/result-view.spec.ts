@@ -10,6 +10,7 @@ const dataset: Dataset = {
   stale: false,
   oldestCollectedAt: '2026-11-15T17:30:00Z',
   queriedAt: '2026-11-15T17:30:00Z',
+  searches: null,
 };
 
 describe('ResultView', () => {

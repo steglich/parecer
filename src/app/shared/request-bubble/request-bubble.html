@@ -1,4 +1,6 @@
 <div class="balao">
-  <strong>{{ ticker() }}</strong>
-  <span class="pergunta">{{ question().trim() || 'Análise geral' }}</span>
+  <span class="pergunta">{{ text().trim() }}</span>
+  @if (summary()) {
+    <small class="ativo">{{ summary() }}</small>
+  }
 </div>

@@ -25,6 +25,7 @@ const result = (id: number): ResearchResult => ({
     stale: false,
     oldestCollectedAt: '2026-11-15T17:30:00Z',
     queriedAt: '2026-11-15T17:30:00Z',
+    searches: ['data', 'news'],
   },
   question: `Pergunta ${id}`,
   analysisText: '',
@@ -86,9 +87,18 @@ describe('HistoryDetail', () => {
     ui.pending[1].resolve(result(1));
     await settle(ui.fixture);
     const balao = ui.el.querySelector('app-request-bubble')!;
-    expect(balao.querySelector('strong')?.textContent).toBe('ATIVO1');
     expect(balao.querySelector('.pergunta')?.textContent).toBe('Pergunta 1');
+    expect(balao.querySelector('.ativo')?.textContent).toBe('ATIVO1 · Ação · dados e notícias');
     expect(balao.nextElementSibling?.tagName).toBe('APP-RESULT-VIEW');
+  });
+
+  it('mostra só código e tipo em pesquisa antiga, sem buscas', async () => {
+    const ui = await render();
+    const antiga = result(1);
+    antiga.dataset.searches = null;
+    ui.pending[1].resolve(antiga);
+    await settle(ui.fixture);
+    expect(ui.el.querySelector('app-request-bubble .ativo')?.textContent).toBe('ATIVO1 · Ação');
   });
 
   it('limpa o item anterior ao trocar o id', async () => {

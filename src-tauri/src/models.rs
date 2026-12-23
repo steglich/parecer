@@ -33,7 +33,7 @@ impl AssetType {
 pub struct AssetInfo {
     pub ticker: String,
     pub asset_type: AssetType,
-    /// true quando o usuário escolheu o tipo no formulário
+    /// Sempre false; mantido para ler e gravar o histórico (design D61).
     pub type_from_user: bool,
 }
 
@@ -87,6 +87,15 @@ impl SectionKind {
     }
 }
 
+/// Busca na web que uma consulta pode fazer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchKind {
+    Data,
+    News,
+    Question,
+}
+
 /// Conteúdo de uma entrada do cache.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,6 +115,9 @@ pub struct Dataset {
     pub stale: bool,
     pub oldest_collected_at: DateTime<Utc>,
     pub queried_at: DateTime<Utc>,
+    /// `None` em pesquisas gravadas antes da escolha das buscas.
+    #[serde(default)]
+    pub searches: Option<Vec<SearchKind>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -185,11 +197,14 @@ pub enum ResearchEvent {
     Stage { stage: Stage },
     Data { dataset: Dataset },
     Delta { text: String },
+    Understood { asset: AssetInfo, searches: Vec<SearchKind> },
+    Options { tickers: Vec<String> },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
+    Interpreting,
     Cache,
     Collecting,
     ReadingPdfs,

@@ -3,6 +3,7 @@ pub mod collector;
 pub mod commands;
 pub mod db;
 pub mod error;
+pub mod interpret;
 pub mod models;
 pub mod research;
 pub mod secrets;

@@ -33,6 +33,8 @@ export interface SectionData {
   collectedAt: string;
 }
 
+export type SearchKind = 'data' | 'news' | 'question';
+
 export interface Dataset {
   asset: AssetInfo;
   sources: SourceDoc[];
@@ -41,6 +43,8 @@ export interface Dataset {
   stale: boolean;
   oldestCollectedAt: string;
   queriedAt: string;
+  /** null em pesquisas gravadas antes da escolha das buscas. */
+  searches: SearchKind[] | null;
 }
 
 export type AiStatus = 'ok' | 'partial' | 'failed' | 'cancelled' | 'not_configured';
@@ -87,9 +91,11 @@ export interface SettingsView {
 
 export type SecretKind = 'ai_api_key' | 'search_api_key';
 
-export type Stage = 'cache' | 'collecting' | 'reading_pdfs' | 'analyzing';
+export type Stage = 'interpreting' | 'cache' | 'collecting' | 'reading_pdfs' | 'analyzing';
 
 export type ResearchEvent =
   | { type: 'stage'; stage: Stage }
+  | { type: 'understood'; asset: AssetInfo; searches: SearchKind[] }
+  | { type: 'options'; tickers: string[] }
   | { type: 'data'; dataset: Dataset }
   | { type: 'delta'; text: string };

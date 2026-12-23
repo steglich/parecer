@@ -1,7 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Backend } from './backend';
 import { HistoryStore } from './history-store';
-import { AppError, AssetType, Dataset, ResearchResult, Stage } from './models';
+import { AppError, AssetInfo, Dataset, ResearchResult, SearchKind, Stage } from './models';
 
 /** Estado da consulta em andamento. Vive fora das telas para sobreviver à troca de rota. */
 @Injectable({ providedIn: 'root' })
@@ -12,20 +12,20 @@ export class ResearchStore {
   readonly stage = signal<Stage | null>(null);
   readonly running = signal(false);
   /** Pedido enviado, exibido com o resultado (design D54). */
-  readonly request = signal<{ ticker: string; question: string } | null>(null);
+  readonly request = signal<{ text: string; pdfPaths: string[]; forceRefresh: boolean } | null>(null);
+  readonly understood = signal<{ asset: AssetInfo; searches: SearchKind[] } | null>(null);
+  /** Códigos entre os quais o usuário precisa escolher. */
+  readonly options = signal<string[]>([]);
   readonly dataset = signal<Dataset | null>(null);
   readonly analysisText = signal('');
   readonly result = signal<ResearchResult | null>(null);
   readonly error = signal<AppError | null>(null);
 
-  async search(
-    ticker: string,
-    assetType: AssetType | null,
-    question: string,
-    pdfPaths: string[],
-    forceRefresh: boolean,
-  ): Promise<void> {
-    this.request.set({ ticker: ticker.trim().toUpperCase(), question });
+  /** `ticker` só quando o usuário escolheu uma das opções. */
+  async search(text: string, pdfPaths: string[], forceRefresh: boolean, ticker: string | null = null): Promise<void> {
+    this.request.set({ text, pdfPaths, forceRefresh });
+    this.understood.set(null);
+    this.options.set([]);
     this.stage.set(null);
     this.dataset.set(null);
     this.analysisText.set('');
@@ -33,10 +33,16 @@ export class ResearchStore {
     this.error.set(null);
     this.running.set(true);
     try {
-      const result = await this.backend.researchAsset(ticker, assetType, question, pdfPaths, forceRefresh, (e) => {
+      const result = await this.backend.researchAsset(text, ticker, pdfPaths, forceRefresh, (e) => {
         switch (e.type) {
           case 'stage':
             this.stage.set(e.stage);
+            break;
+          case 'understood':
+            this.understood.set({ asset: e.asset, searches: e.searches });
+            break;
+          case 'options':
+            this.options.set(e.tickers);
             break;
           case 'data':
             this.dataset.set(e.dataset);

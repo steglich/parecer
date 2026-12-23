@@ -3,7 +3,7 @@ use tauri::ipc::Channel;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::AppError;
-use crate::models::{AssetType, ResearchEvent, ResearchResult};
+use crate::models::{ResearchEvent, ResearchResult};
 use crate::research::{self, ResearchInput};
 use crate::state::AppState;
 
@@ -30,18 +30,16 @@ pub fn begin(state: &AppState) -> Result<(CurrentGuard<'_>, CancellationToken), 
 }
 
 #[tauri::command]
-#[allow(clippy::too_many_arguments)]
 pub async fn research_asset(
     state: State<'_, AppState>,
-    ticker: String,
-    asset_type: Option<AssetType>,
-    question: String,
+    text: String,
+    ticker: Option<String>,
     pdf_paths: Vec<String>,
     force_refresh: bool,
     on_event: Channel<ResearchEvent>,
 ) -> Result<ResearchResult, AppError> {
     let (_guard, token) = begin(&state)?;
-    let input = ResearchInput { ticker, asset_type, question, pdf_paths, force_refresh };
+    let input = ResearchInput { text, ticker, pdf_paths, force_refresh };
     research::run(&state, input, |e| {
         let _ = on_event.send(e);
     }, token)

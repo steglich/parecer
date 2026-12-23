@@ -1,4 +1,4 @@
-//! Orquestra uma consulta: cache, busca, PDFs, IA e histórico (design D11).
+//! Orquestra uma consulta: interpretação, cache, busca, PDFs, IA e histórico (design D11 e D62).
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,8 +10,9 @@ use crate::ai;
 use crate::collector::{self, market_hours, pdf, ticker};
 use crate::db::{cache_repo, history_repo, settings_repo};
 use crate::error::AppError;
+use crate::interpret::{self, Resolution, Step};
 use crate::models::{
-    AiStatus, AssetInfo, AssetType, Dataset, Gap, ResearchEvent, ResearchResult, SecretKind, SectionData,
+    AiStatus, AssetInfo, Dataset, Gap, ResearchEvent, ResearchResult, SearchKind, SecretKind, SectionData,
     SectionKind, Settings, SourceDoc, Stage,
 };
 use crate::secrets;
@@ -22,9 +23,9 @@ pub const MAX_QUESTION_CHARS: usize = 500;
 const NO_SEARCH_KEY: &str = "Chave da Tavily não gravada";
 
 pub struct ResearchInput {
-    pub ticker: String,
-    pub asset_type: Option<AssetType>,
-    pub question: String,
+    pub text: String,
+    /// Só quando o usuário escolheu uma das opções.
+    pub ticker: Option<String>,
     pub pdf_paths: Vec<String>,
     pub force_refresh: bool,
 }
@@ -147,8 +148,7 @@ pub async fn load_section(
 /// Monta o `Dataset` (design D11, passo 6).
 pub fn build_dataset(
     asset: AssetInfo,
-    data: &SectionOutcome,
-    news: &SectionOutcome,
+    sections: &[(SectionKind, SectionOutcome)],
     question_docs: Vec<SourceDoc>,
     pdf_docs: Vec<SourceDoc>,
     gaps: Vec<Gap>,
@@ -157,7 +157,8 @@ pub fn build_dataset(
 ) -> Dataset {
     let mut seen = HashSet::new();
     let mut sources = Vec::new();
-    let all = data.docs.iter().cloned().chain(question_docs).chain(news.docs.iter().cloned()).chain(pdf_docs);
+    let docs_of = |kind: SectionKind| sections.iter().filter(move |(k, _)| *k == kind).flat_map(|(_, o)| o.docs.iter().cloned());
+    let all = docs_of(SectionKind::Data).chain(question_docs).chain(docs_of(SectionKind::News)).chain(pdf_docs);
     for mut doc in all {
         if !seen.insert(doc.url.clone()) {
             continue;
@@ -165,7 +166,7 @@ pub fn build_dataset(
         doc.id = sources.len() as u32 + 1;
         sources.push(doc);
     }
-    let origins = [data.origin, news.origin];
+    let origins: Vec<_> = sections.iter().map(|(_, o)| o.origin).collect();
     let any_cache = origins.iter().any(|o| matches!(o, Origin::Cached | Origin::Stale));
     let oldest_collected_at = sources.iter().map(|s| s.collected_at).min().unwrap_or(queried_at);
     Dataset {
@@ -176,6 +177,7 @@ pub fn build_dataset(
         stale: origins.contains(&Origin::Stale),
         oldest_collected_at,
         queried_at,
+        searches: None,
     }
 }
 
@@ -204,24 +206,53 @@ pub async fn run(
     cancel: CancellationToken,
 ) -> Result<ResearchResult, AppError> {
     // 1. Validações, sem rede.
-    let ticker = ticker::normalize(&input.ticker)?;
-    if input.pdf_paths.len() > pdf::MAX_PDFS {
+    let text = interpret::clean_text(&input.text)?;
+    let chosen = input.ticker.as_deref().map(ticker::normalize).transpose()?;
+    let pdf_count = input.pdf_paths.len();
+    if pdf_count > pdf::MAX_PDFS {
         return Err(AppError::new("too_many_pdfs", "Anexe no máximo 5 PDFs."));
     }
-    let asset = AssetInfo {
-        asset_type: input.asset_type.unwrap_or_else(|| ticker::detect_type(&ticker)),
-        type_from_user: input.asset_type.is_some(),
-        ticker,
-    };
-    let user_question: String = input.question.trim().chars().take(MAX_QUESTION_CHARS).collect();
-    let question = if user_question.is_empty() { DEFAULT_QUESTION.to_string() } else { user_question.clone() };
 
-    // 2. Configurações e chave de busca.
+    // 2. Configurações e chaves.
     let settings = {
         let conn = state.db.lock().unwrap();
         settings_repo::load(&conn)?
     };
     let search_key = secrets::get(state, SecretKind::SearchApiKey);
+    let ai_key = secrets::get(state, SecretKind::AiApiKey).filter(|_| !settings.ai_model.is_empty());
+
+    // Interpretação do pedido (design D57 a D60).
+    let resolution = match interpret::before_ai(&text, chosen) {
+        Step::Done(resolution) => resolution,
+        Step::AskAi(known) => {
+            let reply = match &ai_key {
+                Some(key) => {
+                    emit(ResearchEvent::Stage { stage: Stage::Interpreting });
+                    interpret::ask_ai(&state.http, &settings, key, &text, pdf_count, &cancel, interpret::AI_LIMIT).await?
+                }
+                None => None,
+            };
+            let from_ai = reply.and_then(|r| {
+                let parsed = interpret::from_reply(&text, known.as_deref(), &r, pdf_count);
+                if parsed.is_none() {
+                    log::warn!("interpretação do pedido em formato ilegível");
+                }
+                parsed
+            });
+            match from_ai {
+                Some(resolution) => resolution?,
+                None => interpret::fallback(&text, known)?,
+            }
+        }
+    };
+    let interpret::Request { asset, searches, question } = match resolution {
+        Resolution::Ready(request) => request,
+        Resolution::Options(tickers) => {
+            emit(ResearchEvent::Options { tickers });
+            return Err(AppError::new("asset_ambiguous", "Qual destes ativos você quer pesquisar?"));
+        }
+    };
+    emit(ResearchEvent::Understood { asset: asset.clone(), searches: searches.clone() });
 
     // 3. Seções do cache ou da busca.
     emit(ResearchEvent::Stage { stage: Stage::Cache });
@@ -236,7 +267,10 @@ pub async fn run(
         let mut gaps = Vec::new();
         let mut failures = Vec::new();
         let mut outcomes = Vec::new();
-        for section in [SectionKind::Data, SectionKind::News] {
+        for (search, section) in [(SearchKind::Data, SectionKind::Data), (SearchKind::News, SectionKind::News)] {
+            if !searches.contains(&search) {
+                continue;
+            }
             let out = load_section(state, &asset, section, &settings, search_key.as_deref(), input.force_refresh, mark_collecting).await;
             if let Some(g) = &out.gap {
                 gaps.push(g.clone());
@@ -245,18 +279,16 @@ pub async fn run(
                 let reason = out.gap.as_ref().map(|g| g.reason.clone()).unwrap_or_default();
                 failures.push(AppError::new(code, reason));
             }
-            outcomes.push(out);
+            outcomes.push((section, out));
         }
-        let news = outcomes.pop().unwrap();
-        let data = outcomes.pop().unwrap();
 
         // 4. Busca dirigida pela pergunta.
         let mut question_docs = Vec::new();
-        if !user_question.is_empty() {
+        if searches.contains(&SearchKind::Question) {
             match &search_key {
                 Some(key) => {
                     mark_collecting();
-                    match collector::collect_question(state, &asset, &user_question, &settings, key).await {
+                    match collector::collect_question(state, &asset, &question, &settings, key).await {
                         Ok(docs) => question_docs = docs,
                         Err(e) => {
                             gaps.push(Gap { label: "Busca da pergunta".into(), reason: e.message.clone() });
@@ -278,9 +310,9 @@ pub async fn run(
             pdf_failed = !pdf_gaps.is_empty();
             gaps.extend(pdf_gaps);
         }
-        (data, news, question_docs, pdf_docs, gaps, pdf_failed, failures)
+        (outcomes, question_docs, pdf_docs, gaps, pdf_failed, failures)
     };
-    let (data, news, question_docs, pdf_docs, gaps, pdf_failed, failures) = tokio::select! {
+    let (outcomes, question_docs, pdf_docs, gaps, pdf_failed, failures) = tokio::select! {
         biased;
         _ = cancel.cancelled() => return Err(cancelled()),
         collected = collect => collected,
@@ -288,11 +320,13 @@ pub async fn run(
 
     // 6. Dataset.
     let fetched = collecting.load(Ordering::SeqCst);
-    let dataset = build_dataset(asset, &data, &news, question_docs, pdf_docs, gaps, fetched, Utc::now());
+    let mut dataset = build_dataset(asset, &outcomes, question_docs, pdf_docs, gaps, fetched, Utc::now());
+    dataset.searches = Some(searches.clone());
 
     // 7. Sem fontes, a consulta falha.
     if dataset.sources.is_empty() {
-        let has_key = search_key.is_some();
+        // Sem busca escolhida, a chave da Tavily não faz falta.
+        let has_key = search_key.is_some() || searches.is_empty();
         return Err(no_sources_error(&dataset.asset.ticker, &dataset.gaps, pdf_failed, has_key, &failures));
     }
 
@@ -300,9 +334,8 @@ pub async fn run(
     emit(ResearchEvent::Data { dataset: dataset.clone() });
 
     // 9 e 10. IA.
-    let ai_key = secrets::get(state, SecretKind::AiApiKey);
     let (analysis_text, ai_status, ai_error) = match ai_key {
-        Some(key) if !settings.ai_model.is_empty() => {
+        Some(key) => {
             if cancel.is_cancelled() {
                 (String::new(), AiStatus::Cancelled, None)
             } else {

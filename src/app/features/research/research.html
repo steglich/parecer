@@ -6,14 +6,27 @@
     <div #corpo class="pagina-corpo">
       <div class="conteudo">
         @if (!store.running() && !store.dataset() && !store.error()) {
-          <p class="orientacao">Digite o código de um ativo para começar.</p>
+          <p class="orientacao">Digite o código de um ativo ou faça uma pergunta sobre ele.</p>
         }
         @if (store.request(); as p) {
-          <app-request-bubble [ticker]="p.ticker" [question]="p.question" />
+          <app-request-bubble
+            [text]="p.text"
+            [asset]="store.understood()?.asset"
+            [searches]="store.understood()?.searches"
+          />
         }
         <section class="resultado" aria-live="polite">
           @if (store.error(); as e) {
-            <p class="erro" role="alert">{{ e.message }}</p>
+            @if (e.code === 'asset_ambiguous') {
+              <p>{{ e.message }}</p>
+              <div class="opcoes">
+                @for (t of store.options(); track t) {
+                  <button type="button" (click)="choose(t)">{{ t }}</button>
+                }
+              </div>
+            } @else {
+              <p class="erro" role="alert">{{ e.message }}</p>
+            }
           }
           @if (store.result(); as r) {
             @if (r.analysisId === null) {
@@ -38,54 +51,17 @@
       <p class="etapa" role="status">{{ store.running() ? stageLabel() : '' }}</p>
 
       <div class="campos">
-        <div class="linha">
-          <label class="codigo">
-            Código do ativo
-            <input
-              #tickerInput
-              type="text"
-              name="ticker"
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="PETR4"
-              [disabled]="store.running()"
-              [ngModel]="ticker()"
-              (ngModelChange)="setTicker($event)"
-            />
-          </label>
-          <label class="tipo">
-            Tipo
-            <select
-              name="assetType"
-              [ngModel]="assetType()"
-              (ngModelChange)="assetType.set($event)"
-              [disabled]="store.running()"
-            >
-              @for (t of types; track t.label) {
-                <option [ngValue]="t.value">{{ t.label }}</option>
-              }
-            </select>
-          </label>
-          <label class="caixa">
-            <input
-              type="checkbox"
-              name="forceRefresh"
-              [ngModel]="forceRefresh()"
-              (ngModelChange)="forceRefresh.set($event)"
-              [disabled]="store.running()"
-            />
-            Atualizar dados
-          </label>
-        </div>
-
         <label>
-          Pergunta (opcional)
+          O que você quer saber?
           <textarea
-            name="question"
+            #textInput
+            name="text"
             rows="2"
             maxlength="500"
-            [ngModel]="question()"
-            (ngModelChange)="question.set($event)"
+            placeholder="PETR4, ou: como estão os dividendos do MXRF11?"
+            [ngModel]="text()"
+            (ngModelChange)="setText($event)"
+            (keydown.enter)="onEnter($event)"
             [disabled]="store.running()"
           ></textarea>
         </label>
@@ -109,10 +85,20 @@
         <button type="button" (click)="attach()" [disabled]="pdfPaths().length >= maxPdfs || store.running()">
           Anexar PDF
         </button>
+        <label class="caixa">
+          <input
+            type="checkbox"
+            name="forceRefresh"
+            [ngModel]="forceRefresh()"
+            (ngModelChange)="forceRefresh.set($event)"
+            [disabled]="store.running()"
+          />
+          Atualizar dados
+        </label>
         @if (store.running()) {
           <button type="button" class="principal" (click)="cancel()">Cancelar</button>
         } @else {
-          <button type="submit" class="principal" [disabled]="!ticker().trim()">Pesquisar</button>
+          <button type="submit" class="principal" [disabled]="!text().trim()">Pesquisar</button>
         }
       </div>
     </form>

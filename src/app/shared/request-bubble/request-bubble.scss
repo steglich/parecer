@@ -9,7 +9,7 @@
   overflow-wrap: anywhere;
 }
 
-strong { display: block; }
+.ativo { display: block; margin-top: 4px; font-weight: 600; }
 
 // Só no texto do usuário, para a formatação do template não aparecer no balão.
 .pergunta { white-space: pre-wrap; }

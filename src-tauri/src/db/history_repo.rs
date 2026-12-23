@@ -126,6 +126,7 @@ mod tests {
                 stale: false,
                 oldest_collected_at: t,
                 queried_at: t,
+                searches: Some(vec![crate::models::SearchKind::News]),
             },
             question: "Como está?".into(),
             analysis_text: "Análise".into(),
@@ -159,6 +160,18 @@ mod tests {
         esperado.analysis_id = Some(id);
         assert_eq!(serde_json::to_value(&lido).unwrap(), serde_json::to_value(&esperado).unwrap());
         assert_eq!(lido.ai_error.unwrap().code, "ai_timeout");
+    }
+
+    #[test]
+    fn dataset_antigo_sem_buscas() {
+        let conn = test_conn();
+        let id = insert(&conn, &exemplo("PETR4", 0)).unwrap();
+        let old = r#"{"asset":{"ticker":"PETR4","assetType":"acao","typeFromUser":true},"sources":[],"gaps":[],
+            "fromCache":false,"stale":false,"oldestCollectedAt":"2026-11-15T12:00:00Z","queriedAt":"2026-11-15T12:00:00Z"}"#;
+        conn.execute("UPDATE analyses SET dataset_json = ?1 WHERE id = ?2", rusqlite::params![old, id]).unwrap();
+        let lido = get(&conn, id).unwrap().unwrap();
+        assert_eq!(lido.dataset.searches, None);
+        assert!(lido.dataset.asset.type_from_user);
     }
 
     #[test]

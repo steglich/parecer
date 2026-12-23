@@ -1,7 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import {
-  AssetType,
   HistoryItem,
   ResearchEvent,
   ResearchResult,
@@ -38,9 +37,8 @@ export class Backend {
   }
 
   researchAsset(
-    ticker: string,
-    assetType: AssetType | null,
-    question: string,
+    text: string,
+    ticker: string | null,
     pdfPaths: string[],
     forceRefresh: boolean,
     onEvent: (event: ResearchEvent) => void,
@@ -48,9 +46,8 @@ export class Backend {
     const channel = new Channel<ResearchEvent>();
     channel.onmessage = onEvent;
     return invoke<ResearchResult>('research_asset', {
+      text,
       ticker,
-      assetType,
-      question,
       pdfPaths,
       forceRefresh,
       onEvent: channel,

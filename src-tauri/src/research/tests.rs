@@ -1,11 +1,11 @@
 use std::sync::Mutex;
 
 use chrono::Duration;
-use wiremock::matchers::{body_partial_json, method};
+use wiremock::matchers::{body_partial_json, body_string_contains, method};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::*;
-use crate::models::SourceKind;
+use crate::models::{AssetType, SourceKind};
 
 const DADOS: &str = include_str!("../../tests/fixtures/tavily_dados.json");
 const NOTICIAS: &str = include_str!("../../tests/fixtures/tavily_noticias.json");
@@ -61,7 +61,7 @@ fn state(search: &str, ai: &str, search_key: bool, ai_key: bool) -> AppState {
 }
 
 fn input(t: &str) -> ResearchInput {
-    ResearchInput { ticker: t.into(), asset_type: None, question: String::new(), pdf_paths: vec![], force_refresh: false }
+    ResearchInput { text: t.into(), ticker: None, pdf_paths: vec![], force_refresh: false }
 }
 
 async fn run_collect(st: &AppState, inp: ResearchInput) -> (Result<ResearchResult, AppError>, Vec<ResearchEvent>) {
@@ -81,6 +81,8 @@ fn kinds(events: &[ResearchEvent]) -> Vec<String> {
             ResearchEvent::Stage { stage } => format!("stage:{}", serde_json::to_string(stage).unwrap().trim_matches('"')),
             ResearchEvent::Data { .. } => "data".into(),
             ResearchEvent::Delta { .. } => "delta".into(),
+            ResearchEvent::Understood { .. } => "understood".into(),
+            ResearchEvent::Options { .. } => "options".into(),
         })
         .collect()
 }
@@ -233,8 +235,7 @@ fn ordem_numeracao_e_repetidos() {
     let news = outcome(vec![doc("dup", SourceKind::News, 5), doc("n1", SourceKind::News, 5)], Origin::Fresh);
     let ds = build_dataset(
         asset("PETR4", AssetType::Acao),
-        &data,
-        &news,
+        &[(SectionKind::Data, data), (SectionKind::News, news)],
         vec![doc("q1", SourceKind::Web, 5)],
         vec![doc("p1", SourceKind::Pdf, 5)],
         vec![],
@@ -246,6 +247,10 @@ fn ordem_numeracao_e_repetidos() {
     assert_eq!(ds.sources.iter().map(|s| s.id).collect::<Vec<_>>(), [1, 2, 3, 4, 5]);
 }
 
+fn both(data: &SectionOutcome, news: &SectionOutcome) -> [(SectionKind, SectionOutcome); 2] {
+    [(SectionKind::Data, data.clone()), (SectionKind::News, news.clone())]
+}
+
 #[test]
 fn from_cache_stale_e_datas() {
     let now = Utc::now();
@@ -253,15 +258,15 @@ fn from_cache_stale_e_datas() {
     let cached = outcome(vec![doc("a", SourceKind::Web, 50)], Origin::Cached);
     let fresh = outcome(vec![doc("b", SourceKind::News, 2)], Origin::Fresh);
     let stale = outcome(vec![doc("c", SourceKind::News, 90)], Origin::Stale);
-    let ds = build_dataset(a(), &cached, &cached.clone(), vec![], vec![], vec![], false, now);
+    let ds = build_dataset(a(), &both(&cached, &cached), vec![], vec![], vec![], false, now);
     assert!(ds.from_cache && !ds.stale);
-    let ds = build_dataset(a(), &cached, &fresh, vec![], vec![], vec![], true, now);
+    let ds = build_dataset(a(), &both(&cached, &fresh), vec![], vec![], vec![], true, now);
     assert!(!ds.from_cache);
     assert_eq!(ds.oldest_collected_at, cached.docs[0].collected_at);
-    let ds = build_dataset(a(), &cached, &stale, vec![], vec![], vec![], false, now);
+    let ds = build_dataset(a(), &both(&cached, &stale), vec![], vec![], vec![], false, now);
     assert!(ds.stale);
     let vazio = outcome(vec![], Origin::Failed);
-    let ds = build_dataset(a(), &vazio, &vazio, vec![], vec![], vec![], false, now);
+    let ds = build_dataset(a(), &both(&vazio, &vazio), vec![], vec![], vec![], false, now);
     assert_eq!(ds.oldest_collected_at, now);
 }
 
@@ -275,8 +280,8 @@ async fn consulta_completa_e_cache() {
     let (r, ev) = run_collect(&st, input("PETR4")).await;
     let r = r.unwrap();
     let k = kinds(&ev);
-    assert_eq!(&k[..4], ["stage:cache", "stage:collecting", "data", "stage:analyzing"]);
-    assert!(k[4..].iter().any(|x| x == "delta"));
+    assert_eq!(&k[..5], ["understood", "stage:cache", "stage:collecting", "data", "stage:analyzing"]);
+    assert!(k[5..].iter().any(|x| x == "delta"));
     assert_eq!(count(&s).await, 2);
     assert_eq!(r.ai_status, AiStatus::Ok);
     assert_eq!(r.question, DEFAULT_QUESTION);
@@ -293,9 +298,9 @@ async fn com_pergunta_tres_buscas() {
     let s = tavily(DADOS, NOTICIAS).await;
     let ai = ai_ok().await;
     let st = state(&s.uri(), &ai.uri(), true, true);
-    let r = run_collect(&st, ResearchInput { question: "Como estão os dividendos?".into(), ..input("PETR4") }).await.0.unwrap();
+    let r = run_collect(&st, input("Como estão os dividendos de PETR4?")).await.0.unwrap();
     assert_eq!(count(&s).await, 3);
-    assert_eq!(r.question, "Como estão os dividendos?");
+    assert_eq!(r.question, "Como estão os dividendos de PETR4?");
     let n: i64 = st.db.lock().unwrap().query_row("SELECT count(*) FROM cache_entries", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 2);
 }
@@ -362,7 +367,8 @@ async fn err_code(st: &AppState, inp: ResearchInput) -> String {
 async fn codigo_invalido_e_pdfs_demais() {
     let s = tavily(DADOS, NOTICIAS).await;
     let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
-    assert_eq!(err_code(&st, input("PETR 4")).await, "invalid_ticker");
+    assert_eq!(err_code(&st, ResearchInput { ticker: Some("PETR 4".into()), ..input("PETR4") }).await, "invalid_ticker");
+    assert_eq!(err_code(&st, input("   ")).await, "empty_request");
     let seis = vec![fixture("exemplo.pdf"); 6];
     assert_eq!(err_code(&st, ResearchInput { pdf_paths: seis, ..input("PETR4") }).await, "too_many_pdfs");
     assert_eq!(count(&s).await, 0);
@@ -402,18 +408,6 @@ async fn sem_fontes() {
     let e = run_collect(&st, input("XXXX3")).await.0.unwrap_err();
     assert_eq!(e.code, "no_sources");
     assert_eq!(e.message, "Nenhuma fonte foi encontrada para XXXX3. Confira o código do ativo.");
-}
-
-#[tokio::test]
-async fn tipo_do_usuario_prevalece() {
-    let s = tavily(DADOS, NOTICIAS).await;
-    let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
-    let r = run_collect(&st, ResearchInput { asset_type: Some(AssetType::Fii), ..input("MXRF11") }).await.0.unwrap();
-    assert_eq!(r.dataset.asset.asset_type, AssetType::Fii);
-    assert!(r.dataset.asset.type_from_user);
-    let r = run_collect(&st, input("MXRF11")).await.0.unwrap();
-    assert_eq!(r.dataset.asset.asset_type, AssetType::Outro);
-    assert!(!r.dataset.asset.type_from_user);
 }
 
 // ---- cancelamento (fase 8) ----
@@ -515,7 +509,7 @@ async fn servico_de_busca_fora_do_ar() {
 async fn falha_so_na_busca_da_pergunta() {
     let s = MockServer::start().await;
     Mock::given(method("POST"))
-        .and(body_partial_json(serde_json::json!({"query": "PETR4 Dividendos?"})))
+        .and(body_partial_json(serde_json::json!({"query": "PETR4 Dividendos de PETR4?"})))
         .respond_with(ResponseTemplate::new(401))
         .mount(&s)
         .await;
@@ -524,7 +518,7 @@ async fn falha_so_na_busca_da_pergunta() {
         .mount(&s)
         .await;
     let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
-    let inp = ResearchInput { question: "Dividendos?".into(), ..input("PETR4") };
+    let inp = input("Dividendos de PETR4?");
     assert_eq!(err_code(&st, inp).await, "search_key_invalid");
 }
 
@@ -603,4 +597,158 @@ async fn historico_que_nao_grava() {
     assert_eq!(r.analysis_id, None);
     assert_eq!(r.analysis_text, "Análise [1]");
     assert!(!r.dataset.sources.is_empty());
+}
+
+// ---- interpretação do pedido (fase 13) ----
+
+fn sse(content: &str) -> ResponseTemplate {
+    let chunk = serde_json::json!({"choices": [{"delta": {"content": content}}]});
+    ResponseTemplate::new(200).set_body_raw(format!("data: {chunk}\n\ndata: [DONE]\n\n"), "text/event-stream")
+}
+
+/// IA que responde `reply` à interpretação e um texto fixo à análise.
+async fn ai_reading(reply: &str) -> MockServer {
+    let s = MockServer::start().await;
+    Mock::given(method("POST")).and(body_string_contains("## Pedido")).respond_with(sse(reply)).mount(&s).await;
+    Mock::given(method("POST")).respond_with(sse("Análise [1]")).mount(&s).await;
+    s
+}
+
+async fn bodies(s: &MockServer) -> Vec<String> {
+    s.received_requests().await.unwrap().iter().map(|r| String::from_utf8_lossy(&r.body).into_owned()).collect()
+}
+
+#[tokio::test]
+async fn eventos_com_interpretacao() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"ativo":"MXRF11","tipo":"fii","buscas":["dados"]}"#).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let (r, ev) = run_collect(&st, input("rendimentos do FII MXRF11")).await;
+    let r = r.unwrap();
+    assert_eq!(&kinds(&ev)[..3], ["stage:interpreting", "understood", "stage:cache"]);
+    assert_eq!(r.dataset.asset.asset_type, AssetType::Fii);
+    assert!(!r.dataset.asset.type_from_user);
+    assert_eq!(r.dataset.searches, Some(vec![SearchKind::Data]));
+    assert_eq!(r.question, "rendimentos do FII MXRF11");
+    // Notícias dispensadas: sem requisição, sem lacuna, avisadas à análise.
+    assert_eq!(count(&s).await, 1);
+    assert!(r.dataset.gaps.is_empty());
+    assert!(bodies(&ai).await[1].contains("Buscas não feitas por não parecerem necessárias: Notícias, Busca da pergunta"));
+}
+
+#[tokio::test]
+async fn cada_busca_dispensada() {
+    for (buscas, queries, searches) in [
+        (r#"["noticias"]"#, 1, vec![SearchKind::News]),
+        (r#"["dados","noticias"]"#, 2, vec![SearchKind::Data, SearchKind::News]),
+        (r#"["dados","pergunta"]"#, 2, vec![SearchKind::Data, SearchKind::Question]),
+        (r#"["noticias","pergunta"]"#, 2, vec![SearchKind::News, SearchKind::Question]),
+    ] {
+        let s = tavily(DADOS, NOTICIAS).await;
+        let ai = ai_reading(&format!(r#"{{"buscas":{buscas}}}"#)).await;
+        let st = state(&s.uri(), &ai.uri(), true, true);
+        let r = run_collect(&st, input("como vai PETR4?")).await.0.unwrap();
+        assert_eq!(count(&s).await, queries, "{buscas}");
+        assert!(r.dataset.gaps.is_empty(), "{buscas}");
+        assert_eq!(r.dataset.searches, Some(searches));
+    }
+}
+
+#[tokio::test]
+async fn so_o_pdf_sem_chave_da_tavily() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"buscas":[]}"#).await;
+    let st = state(&s.uri(), &ai.uri(), false, true);
+    let inp = ResearchInput { pdf_paths: vec![fixture("exemplo.pdf")], ..input("resuma este relatório do MXRF11") };
+    let r = run_collect(&st, inp).await.0.unwrap();
+    assert_eq!(count(&s).await, 0);
+    assert!(r.dataset.gaps.is_empty() && !r.dataset.from_cache);
+    assert_eq!(r.dataset.sources.len(), 1);
+    let sent = &bodies(&ai).await[0];
+    assert!(sent.contains("PDFs anexados: 1"));
+    assert!(r.dataset.sources[0].excerpt.contains("Relatorio gerencial"));
+    assert!(!sent.contains("Relatorio gerencial"));
+
+    let inp = ResearchInput { pdf_paths: vec![fixture("nao_e_pdf.pdf")], ..input("resuma este relatório do MXRF11") };
+    assert_eq!(err_code(&st, inp).await, "no_sources");
+}
+
+#[tokio::test]
+async fn atualizar_dados_so_refaz_o_escolhido() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"buscas":["dados"]}"#).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    run_collect(&st, input("como vai PETR4?")).await.0.unwrap();
+    let again = ResearchInput { force_refresh: true, ..input("como vai PETR4?") };
+    assert!(!run_collect(&st, again).await.0.unwrap().dataset.from_cache);
+    assert_eq!(count(&s).await, 2);
+    assert!(run_collect(&st, input("como vai PETR4?")).await.0.unwrap().dataset.from_cache);
+    assert_eq!(count(&s).await, 2);
+}
+
+#[tokio::test]
+async fn ativo_ambiguo() {
+    for (text, calls) in [("dividendos da Petrobras", 1), ("PETR3 ou PETR4?", 0)] {
+        let s = tavily(DADOS, NOTICIAS).await;
+        let ai = ai_reading(r#"{"ativo":null,"opcoes":["PETR3","PETR4"]}"#).await;
+        let st = state(&s.uri(), &ai.uri(), true, true);
+        let (r, ev) = run_collect(&st, input(text)).await;
+        let e = r.unwrap_err();
+        assert_eq!(e.code, "asset_ambiguous");
+        assert_eq!(e.message, "Qual destes ativos você quer pesquisar?");
+        assert!(matches!(ev.last(), Some(ResearchEvent::Options { tickers }) if tickers == &["PETR3", "PETR4"]));
+        assert_eq!(count(&ai).await, calls, "{text}");
+        assert_eq!(count(&s).await, 0);
+        assert_eq!(history_len(&st), 0);
+    }
+}
+
+#[tokio::test]
+async fn ativo_desconhecido() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"ativo":null}"#).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let (r, ev) = run_collect(&st, input("o que é dividend yield?")).await;
+    assert_eq!(r.unwrap_err().code, "asset_unknown");
+    assert_eq!(kinds(&ev), ["stage:interpreting"]);
+    assert_eq!(count(&s).await, 0);
+    assert_eq!(history_len(&st), 0);
+}
+
+#[tokio::test]
+async fn ativo_escolhido_pelo_usuario() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"ativo":null,"opcoes":["PETR3","PETR4"],"buscas":["dados"]}"#).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let inp = ResearchInput { ticker: Some(" petr4 ".into()), ..input("PETR3 ou a outra?") };
+    let r = run_collect(&st, inp).await.0.unwrap();
+    assert_eq!(r.dataset.asset.ticker, "PETR4");
+    assert_eq!(r.dataset.searches, Some(vec![SearchKind::Data]));
+}
+
+#[tokio::test]
+async fn interpretacao_falha_e_segue_pelo_codigo() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = MockServer::start().await;
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(500)).mount(&ai).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let r = run_collect(&st, input("como vai PETR4?")).await.0.unwrap();
+    assert_eq!(r.dataset.searches, Some(vec![SearchKind::Data, SearchKind::News, SearchKind::Question]));
+    assert_eq!(count(&s).await, 3);
+}
+
+#[tokio::test]
+async fn cancelar_durante_a_interpretacao() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(10)))
+        .mount(&ai)
+        .await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let (e, elapsed) = run_cancelled(&st, input("como vai PETR4?"), requests(&ai, 1)).await;
+    assert_eq!(e.code, "cancelled");
+    assert!(elapsed < std::time::Duration::from_secs(1), "{elapsed:?}");
+    assert_eq!(count(&s).await, 0);
+    assert_eq!(history_len(&st), 0);
 }
