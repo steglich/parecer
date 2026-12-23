@@ -54,11 +54,11 @@ Toda fonte lida do cache MUST manter a data e hora da coleta original. O resulta
 - **THEN** o resultado é marcado como "do cache" e cada fonte mostra a data da coleta original, não a data da consulta
 
 ### Requirement: Atualização forçada
-O usuário MUST poder ignorar o cache em uma consulta, por um controle "Atualizar dados". Nesse caso o sistema MUST buscar tudo de novo e substituir as entradas do cache.
+O usuário MUST poder ignorar o cache em uma consulta, por um controle "Atualizar dados". Nesse caso o sistema MUST refazer todas as buscas escolhidas para o pedido e substituir as entradas do cache correspondentes.
 
 #### Scenario: Forçar atualização
 - **WHEN** o usuário marca "Atualizar dados" para um ativo com cache válido
-- **THEN** o sistema refaz todas as buscas e o resultado não é marcado como "do cache"
+- **THEN** o sistema refaz todas as buscas escolhidas e o resultado não é marcado como "do cache"
 
 ### Requirement: Consulta offline com dados vencidos
 Quando a busca falhar e existir uma entrada no cache, mesmo vencida, o sistema MUST usar as fontes do cache e marcar o resultado como desatualizado.

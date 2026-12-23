@@ -26,7 +26,7 @@
 
 ## 4. Fechamento da fase
 
-- [ ] 4.1 No build de release, com chaves reais, enviar: "PETR4", "BOVA11", "como estão os dividendos do MXRF11?", "por que PETR4 caiu hoje?", "dividendos da Petrobras", "o que é dividend yield?" e "resuma este relatório do MXRF11" com um PDF. Verificar: ativo, tipo e buscas coerentes em cada caso, e os desvios relatados ao usuário.
+- [x] 4.1 No build de release, com chaves reais, enviar: "PETR4", "BOVA11", "como estão os dividendos do MXRF11?", "por que PETR4 caiu hoje?", "dividendos da Petrobras", "o que é dividend yield?" e "resuma este relatório do MXRF11" com um PDF. Verificar: ativo, tipo e buscas coerentes em cada caso, e os desvios relatados ao usuário.
 - [x] 4.2 Conferir a tela em 1280x760 e em 800x560 com 5 PDFs anexados. Verificar: botão e etapa sempre visíveis e nenhuma rolagem horizontal na janela.
 - [x] 4.3 Rodar `cargo test` em `src-tauri/`, `npm test -- --watch=false`, `npm run build` e `openspec validate fase-13-campo-unico --strict`. Verificar: os quatro terminam sem falhas.
 
