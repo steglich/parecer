@@ -1,0 +1,7 @@
+:host { display: block; }
+.turno + .turno { margin-top: 24px; }
+// 100cqh: altura da área que rola, quando ela é um contêiner de tamanho.
+.folga { min-height: 100cqh; }
+app-request-bubble + .resultado { margin-top: 16px; }
+.referencias { margin-top: 8px; }
+.erro { color: var(--cor-erro); }

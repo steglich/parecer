@@ -6,6 +6,7 @@ import { Research } from './research';
 
 const result: ResearchResult = {
   analysisId: 1,
+  conversationId: 1,
   dataset: {
     asset: { ticker: 'PETR4', assetType: 'acao', typeFromUser: false },
     sources: [],
@@ -40,8 +41,8 @@ async function render() {
   const calls: unknown[][] = [];
   const backend: Partial<Backend> = {
     listHistory: async () => [],
-    researchAsset: (text, ticker, paths, refresh, emit) => {
-      calls.push([text, ticker, paths, refresh]);
+    researchAsset: (text, ticker, paths, refresh, conversationId, emit) => {
+      calls.push([text, ticker, paths, refresh, conversationId]);
       return new Promise<ResearchResult>((resolve, reject) => Object.assign(query, { resolve, reject, emit }));
     },
     cancelResearch: async () => query.reject({ code: 'cancelled', message: 'Pesquisa cancelada.' }),
@@ -154,26 +155,15 @@ describe('Research', () => {
       if (fim === 'cancelar') ui.button('Cancelar')!.click();
       await settle(ui.fixture);
 
-      expect(fields().map((f) => f.disabled)).toEqual(Array(4).fill(false));
+      expect([ui.text(), ui.refresh(), ui.button('Anexar PDF')!].map((f) => f.disabled)).toEqual(Array(3).fill(false));
       expect(ui.button('Cancelar')).toBeUndefined();
       expect(ui.button('Pesquisar')).toBeDefined();
-      expect(ui.text().value).toBe('Dividendos de PETR4?');
-      expect(ui.refresh().checked).toBe(true);
-      expect(ui.attached()).toEqual(['a.pdf']);
+      const vazio = fim === 'terminar';
+      expect(ui.text().value).toBe(vazio ? '' : 'Dividendos de PETR4?');
+      expect(ui.refresh().checked).toBe(!vazio);
+      expect(ui.attached()).toEqual(vazio ? [] : ['a.pdf']);
     });
   }
-
-  it('esvazia os anexos ao trocar o texto depois de cancelar', async () => {
-    const ui = await render();
-    pick('/d/a.pdf');
-    await ui.click('Anexar PDF');
-    await ui.fill(ui.text(), 'PETR4');
-    await ui.click('Pesquisar');
-    await ui.click('Cancelar');
-    expect(ui.attached()).toEqual(['a.pdf']);
-    await ui.fill(ui.text(), 'VALE3');
-    expect(ui.attached()).toEqual([]);
-  });
 
   for (const analysisId of [null, 7]) {
     it(`aviso de histórico com analysisId ${analysisId}`, async () => {
@@ -260,7 +250,8 @@ describe('Research', () => {
     ui.query.reject({ code: 'x', message: 'falhou' });
     await settle(ui.fixture);
     expect(ui.el.textContent).not.toContain(orientacao);
-    expect(balao(ui.el)).not.toBeNull();
+    expect(ui.el.textContent).toContain('falhou');
+    expect(balao(ui.el)).toBeNull();
   });
 
   it('volta a orientar ao cancelar antes das fontes', async () => {
@@ -298,7 +289,7 @@ describe('Research', () => {
     const ui = await render();
     await ui.fill(ui.text(), 'MXRF11');
     expect((await enter(ui)).defaultPrevented).toBe(true);
-    expect(ui.calls).toEqual([['MXRF11', null, [], false]]);
+    expect(ui.calls).toEqual([['MXRF11', null, [], false, null]]);
   });
 
   for (const [nome, init] of [
@@ -320,37 +311,20 @@ describe('Research', () => {
     expect(ui.calls).toEqual([]);
   });
 
-  it('esvazia os anexos ao mudar o texto depois de um resultado', async () => {
+  it('esvazia o formulário quando as fontes chegam', async () => {
     const ui = await render();
     pick('/d/a.pdf');
     await ui.click('Anexar PDF');
     await ui.fill(ui.text(), 'PETR4');
+    ui.refresh().click();
     await ui.click('Pesquisar');
-    ui.query.resolve(result);
+    expect(ui.text().value).toBe('PETR4');
+    ui.query.emit({ type: 'data', dataset: result.dataset });
     await settle(ui.fixture);
-    expect(ui.attached()).toEqual(['a.pdf']);
-    await ui.fill(ui.text(), 'VALE3');
+    expect(ui.text().value).toBe('');
+    expect(ui.refresh().checked).toBe(false);
     expect(ui.attached()).toEqual([]);
   });
-
-  for (const [nome, novo] of [
-    ['mantém o PDF anexado depois do resultado', '/d/b.pdf'],
-    ['mantém o PDF escolhido de novo depois do resultado', '/d/a.pdf'],
-  ]) {
-    it(nome, async () => {
-      const ui = await render();
-      pick('/d/a.pdf');
-      await ui.click('Anexar PDF');
-      await ui.fill(ui.text(), 'PETR4');
-      await ui.click('Pesquisar');
-      ui.query.resolve(result);
-      await settle(ui.fixture);
-      pick(novo);
-      await ui.click('Anexar PDF');
-      await ui.fill(ui.text(), 'VALE3');
-      expect(ui.attached()).toEqual([novo.slice(3)]);
-    });
-  }
 
   for (const code of ['asset_unknown', 'asset_ambiguous', 'network']) {
     it(`mantém os anexos ao mudar o texto depois de ${code}`, async () => {
@@ -389,7 +363,7 @@ describe('Research', () => {
     expect(opcao.tabIndex).toBe(0);
     await ui.click('PETR4');
 
-    expect(ui.calls[1]).toEqual(['dividendos da Petrobras', 'PETR4', ['/d/a.pdf'], true]);
+    expect(ui.calls[1]).toEqual(['dividendos da Petrobras', 'PETR4', ['/d/a.pdf'], true, null]);
     expect(ui.button('PETR3')).toBeUndefined();
     expect(ui.button('PETR4')).toBeUndefined();
   });
@@ -401,5 +375,131 @@ describe('Research', () => {
     ui.query.emit({ type: 'stage', stage: 'interpreting' });
     await settle(ui.fixture);
     expect(ui.el.querySelector('form [role="status"]')!.textContent).toBe('Entendendo o pedido…');
+  });
+
+  const ask = async (ui: Awaited<ReturnType<typeof render>>, question: string, answer?: Partial<ResearchResult>) => {
+    await ui.fill(ui.text(), question);
+    await ui.click('Pesquisar');
+    ui.query.resolve({ ...result, ...answer });
+    await settle(ui.fixture);
+  };
+  const perguntas = (el: HTMLElement) =>
+    [...el.querySelectorAll('app-request-bubble .pergunta')].map((p) => p.textContent);
+  const comFonte = (title: string) => ({
+    ...result.dataset,
+    sources: [
+      {
+        id: 1,
+        kind: 'web' as const,
+        title,
+        url: 'https://exemplo.com/a',
+        publisher: 'exemplo.com',
+        publishedAt: null,
+        excerpt: 'trecho',
+        collectedAt: '2026-11-15T17:30:00Z',
+      },
+    ],
+  });
+
+  it('mostra três perguntas em ordem, na mesma conversa', async () => {
+    const ui = await render();
+    for (const q of ['PETR4', 'e os dividendos?', 'por que caiu?']) await ask(ui, q);
+    expect(perguntas(ui.el)).toEqual(['PETR4', 'e os dividendos?', 'por que caiu?']);
+    expect(ui.calls.map((c) => c[4])).toEqual([null, 1, 1]);
+    expect(ui.el.querySelectorAll('.resultado[aria-live]').length).toBe(1);
+    expect(ui.text().placeholder).toBe('Continue perguntando sobre PETR4');
+  });
+
+  it('troca o painel em "Ver referências" e volta à mais recente com novas fontes', async () => {
+    localStorage.setItem('parecer.referencias', 'escondido');
+    const ui = await render();
+    const panel = () => ui.el.querySelector('app-references-panel')!;
+    await ask(ui, 'um', { dataset: comFonte('Fonte um') });
+    expect(ui.button('Ver referências')).toBeUndefined();
+    await ask(ui, 'dois', { dataset: comFonte('Fonte dois') });
+    await ui.click('Ver referências');
+    expect(panel().textContent).toContain('Fonte um');
+    expect(panel().textContent).toContain('Pergunta 1 de 2');
+    expect(panel().querySelector('button')!.getAttribute('aria-expanded')).toBe('true');
+    expect(localStorage.getItem('parecer.referencias')).toBe('escondido');
+
+    await ui.fill(ui.text(), 'três');
+    await ui.click('Pesquisar');
+    ui.query.reject({ code: 'x', message: 'falhou' });
+    await settle(ui.fixture);
+    expect(panel().textContent).toContain('Fonte um');
+
+    await ui.click('Pesquisar');
+    ui.query.emit({ type: 'data', dataset: comFonte('Fonte três') });
+    await settle(ui.fixture);
+    expect(panel().textContent).toContain('Fonte três');
+    expect(panel().querySelector('button')!.getAttribute('aria-expanded')).toBe('false');
+    // Recolhido, o painel não mostra o rótulo.
+    panel().querySelector('button')!.click();
+    await settle(ui.fixture);
+    expect(panel().textContent).toContain('Pergunta 3 de 3');
+  });
+
+  it('mostra "Ver referências" já no envio da segunda pergunta e o tira se ela for cancelada', async () => {
+    const ui = await render();
+    await ask(ui, 'um');
+    await ui.fill(ui.text(), 'dois');
+    await ui.click('Pesquisar');
+    expect(ui.button('Ver referências')).toBeDefined();
+    await ui.click('Cancelar');
+    expect(ui.button('Ver referências')).toBeUndefined();
+  });
+
+  it('devolve texto e anexos quando a continuação falha, mantendo a conversa', async () => {
+    const ui = await render();
+    await ask(ui, 'PETR4');
+    pick('/d/a.pdf');
+    await ui.click('Anexar PDF');
+    await ui.fill(ui.text(), 'e os dividendos?');
+    await ui.click('Pesquisar');
+    await ui.click('Cancelar');
+    expect(perguntas(ui.el)).toEqual(['PETR4']);
+    expect(ui.text().value).toBe('e os dividendos?');
+    expect(ui.attached()).toEqual(['a.pdf']);
+  });
+
+  it('"Nova pesquisa" só com conversa, desabilitado durante a consulta, e esvazia a tela', async () => {
+    const ui = await render();
+    expect(ui.button('Nova pesquisa')).toBeUndefined();
+    await ask(ui, 'PETR4');
+    await ui.fill(ui.text(), 'x');
+    await ui.click('Pesquisar');
+    expect(ui.button('Nova pesquisa')!.disabled).toBe(true);
+    ui.query.reject({ code: 'x', message: 'falhou' });
+    await settle(ui.fixture);
+    await ui.click('Nova pesquisa');
+    expect(ui.button('Nova pesquisa')).toBeUndefined();
+    expect(balao(ui.el)).toBeNull();
+    expect(ui.text().value).toBe('');
+    expect(ui.el.textContent).not.toContain('falhou');
+    await ask(ui, 'dividendos');
+    expect(ui.calls.at(-1)![4]).toBeNull();
+  });
+
+  it('rola até o balão novo ao enviar, e não a cada trecho', async () => {
+    const ui = await render();
+    await ask(ui, 'PETR4');
+    // O jsdom não tem layout: a posição dos turnos e a rolagem são simuladas.
+    Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return [...ui.el.querySelectorAll('.turno')].indexOf(this) * 500;
+      },
+    });
+    const body = ui.el.querySelector<HTMLElement>('.pagina-corpo')!;
+    Object.defineProperty(body, 'scrollTop', { value: 0, writable: true });
+    await ui.fill(ui.text(), 'e os dividendos?');
+    await ui.click('Pesquisar');
+    expect(body.scrollTop).toBe(500);
+    body.scrollTop = 10;
+    ui.query.emit({ type: 'delta', text: 'a' });
+    await settle(ui.fixture);
+    expect(body.scrollTop).toBe(10);
+    delete (HTMLElement.prototype as { offsetTop?: number }).offsetTop;
   });
 });

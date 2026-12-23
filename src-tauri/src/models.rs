@@ -135,6 +135,8 @@ pub enum AiStatus {
 pub struct ResearchResult {
     /// `None` quando a gravação no histórico falhou.
     pub analysis_id: Option<i64>,
+    /// `id` da primeira consulta da conversa; `None` quando ela não foi gravada.
+    pub conversation_id: Option<i64>,
     pub dataset: Dataset,
     pub question: String,
     pub analysis_text: String,
@@ -147,12 +149,16 @@ pub struct ResearchResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HistoryItem {
+    /// Id da conversa.
     pub id: i64,
     pub ticker: String,
     pub asset_type: AssetType,
+    /// Texto da primeira pergunta; os demais campos são da última resposta.
     pub question: String,
     pub ai_status: AiStatus,
     pub created_at: DateTime<Utc>,
+    /// Quantidade de perguntas.
+    pub turns: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

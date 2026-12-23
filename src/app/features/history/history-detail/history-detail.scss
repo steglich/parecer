@@ -1,5 +1,6 @@
 :host { display: flex; gap: 6px; height: 100%; min-width: 0; }
 .conteudo { max-width: 860px; }
 .voltar { display: inline-block; margin-bottom: 4px; color: var(--cor-link); text-decoration: none; }
-app-result-view { margin-top: 16px; }
+.titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
 .erro { color: var(--cor-erro); }

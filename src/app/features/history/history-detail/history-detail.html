@@ -1,7 +1,12 @@
 <div class="painel">
   <header class="pagina-cabecalho">
     <a routerLink="/historico" class="voltar">← Voltar</a>
-    <h1>Pesquisa gravada</h1>
+    <div class="titulo">
+      <h1>Pesquisa gravada</h1>
+      @if (turns().length) {
+        <button type="button" (click)="resume()" [disabled]="store.running()">Continuar conversa</button>
+      }
+    </div>
   </header>
   <div #corpo class="pagina-corpo">
     <div class="conteudo">
@@ -9,13 +14,15 @@
         <p class="erro" role="alert">{{ error() }}</p>
       }
 
-      @if (result(); as r) {
-        <app-request-bubble [text]="r.question" [asset]="r.dataset.asset" [searches]="r.dataset.searches" />
-        <app-result-view [dataset]="r.dataset" [analysisText]="r.analysisText" [aiStatus]="r.aiStatus" [aiError]="r.aiError" />
-      }
+      <app-conversation-view [turns]="turns()" (references)="selection.picked.set({ index: $event })" />
     </div>
   </div>
 </div>
-@if (result(); as r) {
-  <app-references-panel [sources]="r.dataset.sources" [forceOpen]="isAiUnavailable(r.aiStatus)" />
+@if (selection.turn(); as t) {
+  <app-references-panel
+    [sources]="t.dataset!.sources"
+    [forceOpen]="selection.forceOpen()"
+    [request]="selection.picked()"
+    [label]="selection.label()"
+  />
 }

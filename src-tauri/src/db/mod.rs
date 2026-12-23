@@ -47,6 +47,14 @@ pub fn open(path: &Path) -> Result<Connection, AppError> {
     Ok(conn)
 }
 
+/// Conversa como coluna (design D65). Linhas antigas viram conversas de uma pergunta.
+const MIGRATION_2: &str = "BEGIN;
+    ALTER TABLE analyses ADD COLUMN conversation_id INTEGER;
+    UPDATE analyses SET conversation_id = id;
+    CREATE INDEX idx_analyses_conversation ON analyses(conversation_id);
+    PRAGMA user_version = 2;
+    COMMIT;";
+
 /// Aplica as migrações pendentes, controladas por `PRAGMA user_version`.
 pub fn migrate(conn: &Connection) -> Result<(), AppError> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -81,6 +89,9 @@ pub fn migrate(conn: &Connection) -> Result<(), AppError> {
             COMMIT;",
         )?;
     }
+    if version < 2 {
+        conn.execute_batch(MIGRATION_2)?;
+    }
     Ok(())
 }
 
@@ -101,7 +112,7 @@ mod tests {
         migrate(&conn).unwrap();
         migrate(&conn).unwrap();
         let v: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(v, 1);
+        assert_eq!(v, 2);
         for t in ["settings", "cache_entries", "analyses"] {
             let n: i64 = conn
                 .query_row(
@@ -112,5 +123,26 @@ mod tests {
                 .unwrap();
             assert_eq!(n, 1, "tabela {t}");
         }
+    }
+
+    #[test]
+    fn migra_banco_na_versao_1_com_pesquisas() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate(&conn).unwrap();
+        // Volta ao esquema da versão 1.
+        conn.execute_batch(
+            "DROP INDEX idx_analyses_conversation;
+             ALTER TABLE analyses DROP COLUMN conversation_id;
+             PRAGMA user_version = 1;
+             INSERT INTO analyses (ticker, asset_type, question, dataset_json, ai_status, created_at)
+             VALUES ('PETR4', 'acao', 'q', '{}', 'ok', 't'), ('VALE3', 'acao', 'q', '{}', 'ok', 't');",
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        migrate(&conn).unwrap();
+        let n: i64 = conn
+            .query_row("SELECT count(*) FROM analyses WHERE conversation_id = id", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 2);
     }
 }

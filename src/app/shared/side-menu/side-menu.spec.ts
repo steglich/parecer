@@ -13,6 +13,7 @@ const items = (n: number): HistoryItem[] =>
     question: `Pergunta ${n - i}`,
     aiStatus: 'ok',
     createdAt: '2026-11-15T17:30:00Z',
+    turns: 1,
   }));
 
 async function render(listHistory: Backend['listHistory']): Promise<HTMLElement> {
@@ -51,6 +52,17 @@ describe('SideMenu', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual(esperados.map((i) => `/historico/${i.id}`));
     expect(links[0].getAttribute('title')).toBe('Pergunta 25');
     expect(links[0].textContent).toContain('15/11/2026 14:30');
+  });
+
+  it('leva a conversa continuada ao topo, sem repetir', async () => {
+    let list = items(3);
+    const el = await render(async () => list);
+    const [a, b, c] = list;
+    list = [{ ...c, turns: 2 }, a, b];
+    await TestBed.inject(HistoryStore).reload();
+    await new Promise((r) => setTimeout(r));
+    const codigos = [...el.querySelectorAll('li a .codigo')].map((x) => x.textContent);
+    expect(codigos).toEqual([c.ticker, a.ticker, b.ticker]);
   });
 
   it('avisa da lista vazia', async () => {

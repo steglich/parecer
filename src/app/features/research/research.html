@@ -2,20 +2,21 @@
   <div class="painel">
     <header class="pagina-cabecalho">
       <h1>Pesquisa</h1>
+      @if (store.turns().length) {
+        <button type="button" (click)="newResearch()" [disabled]="store.running()">Nova pesquisa</button>
+      }
     </header>
     <div #corpo class="pagina-corpo">
       <div class="conteudo">
-        @if (!store.running() && !store.dataset() && !store.error()) {
+        @if (!store.running() && !store.turns().length && !store.error()) {
           <p class="orientacao">Digite o código de um ativo ou faça uma pergunta sobre ele.</p>
         }
-        @if (store.request(); as p) {
-          <app-request-bubble
-            [text]="p.text"
-            [asset]="store.understood()?.asset"
-            [searches]="store.understood()?.searches"
-          />
-        }
-        <section class="resultado" aria-live="polite">
+        <app-conversation-view
+          [turns]="store.turns()"
+          [roomBelow]="!store.error()"
+          (references)="selection.picked.set({ index: $event })"
+        />
+        <section class="pendencia" aria-live="polite">
           @if (store.error(); as e) {
             @if (e.code === 'asset_ambiguous') {
               <p>{{ e.message }}</p>
@@ -27,19 +28,6 @@
             } @else {
               <p class="erro" role="alert">{{ e.message }}</p>
             }
-          }
-          @if (store.result(); as r) {
-            @if (r.analysisId === null) {
-              <p class="erro" role="status">Não foi possível gravar esta pesquisa no histórico.</p>
-            }
-          }
-          @if (store.dataset(); as ds) {
-            <app-result-view
-              [dataset]="ds"
-              [analysisText]="store.analysisText()"
-              [aiStatus]="store.result()?.aiStatus ?? null"
-              [aiError]="store.result()?.aiError ?? null"
-            />
           }
         </section>
       </div>
@@ -58,19 +46,19 @@
             name="text"
             rows="2"
             maxlength="500"
-            placeholder="PETR4, ou: como estão os dividendos do MXRF11?"
-            [ngModel]="text()"
-            (ngModelChange)="setText($event)"
+            [placeholder]="placeholder()"
+            [ngModel]="store.text()"
+            (ngModelChange)="store.text.set($event)"
             (keydown.enter)="onEnter($event)"
             [disabled]="store.running()"
           ></textarea>
         </label>
 
-        @if (pdfPaths().length) {
+        @if (store.pdfPaths().length) {
           <div class="anexos">
             <p class="ajuda">O texto dos PDFs anexados é enviado ao provedor de IA configurado.</p>
             <ul>
-              @for (p of pdfPaths(); track p) {
+              @for (p of store.pdfPaths(); track p) {
                 <li>
                   <span>{{ fileName(p) }}</span>
                   <button type="button" class="pequeno" (click)="remove(p)" [disabled]="store.running()">Remover</button>
@@ -82,15 +70,15 @@
       </div>
 
       <div class="acoes">
-        <button type="button" (click)="attach()" [disabled]="pdfPaths().length >= maxPdfs || store.running()">
+        <button type="button" (click)="attach()" [disabled]="store.pdfPaths().length >= maxPdfs || store.running()">
           Anexar PDF
         </button>
         <label class="caixa">
           <input
             type="checkbox"
             name="forceRefresh"
-            [ngModel]="forceRefresh()"
-            (ngModelChange)="forceRefresh.set($event)"
+            [ngModel]="store.forceRefresh()"
+            (ngModelChange)="store.forceRefresh.set($event)"
             [disabled]="store.running()"
           />
           Atualizar dados
@@ -98,12 +86,17 @@
         @if (store.running()) {
           <button type="button" class="principal" (click)="cancel()">Cancelar</button>
         } @else {
-          <button type="submit" class="principal" [disabled]="!text().trim()">Pesquisar</button>
+          <button type="submit" class="principal" [disabled]="!store.text().trim()">Pesquisar</button>
         }
       </div>
     </form>
   </div>
 </div>
-@if (store.dataset(); as ds) {
-  <app-references-panel [sources]="ds.sources" [forceOpen]="isAiUnavailable(store.result()?.aiStatus ?? null)" />
+@if (selection.turn(); as t) {
+  <app-references-panel
+    [sources]="t.dataset!.sources"
+    [forceOpen]="selection.forceOpen()"
+    [request]="selection.picked()"
+    [label]="selection.label()"
+  />
 }

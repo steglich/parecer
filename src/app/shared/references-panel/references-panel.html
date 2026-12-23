@@ -1,7 +1,12 @@
 <aside aria-label="Referências" [class.escondido]="!visible()">
   <div class="topo">
     @if (visible()) {
-      <h2>Referências</h2>
+      <div>
+        <h2>Referências</h2>
+        @if (label()) {
+          <p class="posicao">{{ label() }}</p>
+        }
+      </div>
     }
     <span class="quantidade">{{ sources().length }}</span>
     <button

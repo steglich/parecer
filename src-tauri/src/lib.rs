@@ -78,7 +78,7 @@ pub fn run() {
             commands::research::research_asset,
             commands::research::cancel_research,
             commands::history::list_history,
-            commands::history::get_history_item,
+            commands::history::get_conversation,
             commands::history::clear_local_data,
         ])
         .run(tauri::generate_context!())

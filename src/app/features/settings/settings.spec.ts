@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { Backend } from '../../core/backend';
 import { SettingsView } from '../../core/models';
+import { ResearchStore } from '../../core/research-store';
 import { Settings } from './settings';
 
 const view: SettingsView = {
@@ -55,11 +56,24 @@ describe('Settings', () => {
         clearLocalData: async () => void chamadas.push('clearLocalData'),
         listHistory: async () => (chamadas.push('listHistory'), []),
       });
+      const research = TestBed.inject(ResearchStore);
+      research.conversationId.set(1);
+      research.text.set('rascunho');
       [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Limpar cache e histórico')!.click();
       await settle(fixture);
+      expect(research.conversationId()).toBe(resposta === 'Apagar' ? null : 1);
+      expect(research.text()).toBe(resposta === 'Apagar' ? '' : 'rascunho');
       expect(chamadas).toEqual(resposta === 'Apagar' ? ['clearLocalData', 'listHistory'] : []);
     });
   }
+
+  it('não deixa limpar durante uma consulta', async () => {
+    const { fixture, el } = await render();
+    TestBed.inject(ResearchStore).running.set(true);
+    await settle(fixture);
+    const botao = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Limpar cache e histórico')!;
+    expect(botao.disabled).toBe(true);
+  });
 
   it('should create', async () => {
     expect((await render()).fixture.componentInstance).toBeTruthy();

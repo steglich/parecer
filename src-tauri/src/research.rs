@@ -13,13 +13,14 @@ use crate::error::AppError;
 use crate::interpret::{self, Resolution, Step};
 use crate::models::{
     AiStatus, AssetInfo, Dataset, Gap, ResearchEvent, ResearchResult, SearchKind, SecretKind, SectionData,
-    SectionKind, Settings, SourceDoc, Stage,
+    SectionKind, Settings, SourceDoc, SourceKind, Stage,
 };
 use crate::secrets;
 use crate::state::AppState;
 
 pub const DEFAULT_QUESTION: &str = "Faça uma análise geral deste ativo com base nas fontes fornecidas.";
 pub const MAX_QUESTION_CHARS: usize = 500;
+const MAX_SOURCES: usize = 30;
 const NO_SEARCH_KEY: &str = "Chave da Tavily não gravada";
 
 pub struct ResearchInput {
@@ -28,6 +29,8 @@ pub struct ResearchInput {
     pub ticker: Option<String>,
     pub pdf_paths: Vec<String>,
     pub force_refresh: bool,
+    /// Conversa que esta pergunta continua.
+    pub conversation_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,29 +148,56 @@ pub async fn load_section(
     }
 }
 
-/// Monta o `Dataset` (design D11, passo 6).
+/// Monta o `Dataset` (design D11, passo 6). `reused` são as fontes da resposta anterior
+/// sobre o mesmo ativo (design D68).
+#[allow(clippy::too_many_arguments)]
 pub fn build_dataset(
     asset: AssetInfo,
     sections: &[(SectionKind, SectionOutcome)],
     question_docs: Vec<SourceDoc>,
     pdf_docs: Vec<SourceDoc>,
+    mut reused: Vec<SourceDoc>,
     gaps: Vec<Gap>,
     fetched: bool,
     queried_at: DateTime<Utc>,
 ) -> Dataset {
     let mut seen = HashSet::new();
-    let mut sources = Vec::new();
     let docs_of = |kind: SectionKind| sections.iter().filter(move |(k, _)| *k == kind).flat_map(|(_, o)| o.docs.iter().cloned());
     let all = docs_of(SectionKind::Data).chain(question_docs).chain(docs_of(SectionKind::News)).chain(pdf_docs);
-    for mut doc in all {
-        if !seen.insert(doc.url.clone()) {
-            continue;
-        }
-        doc.id = sources.len() as u32 + 1;
-        sources.push(doc);
+    let mut sources: Vec<SourceDoc> = all.filter(|d| seen.insert(d.url.clone())).collect();
+    let new_len = sources.len();
+    // Só sai o que é anterior ao que entra: o cache não apaga o que foi coletado depois dele.
+    // Cache vencido significa que a busca falhou, e nada sai.
+    let cutoff = |kind: SectionKind| {
+        let section = sections.iter().filter(|(k, o)| *k == kind && o.origin != Origin::Stale);
+        section.flat_map(|(_, o)| &o.docs).map(|d| d.collected_at).min()
+    };
+    let (data_cutoff, news_cutoff) = (cutoff(SectionKind::Data), cutoff(SectionKind::News));
+    reused.retain(|d| {
+        let cutoff = match d.kind {
+            SourceKind::Web => data_cutoff,
+            SourceKind::News => news_cutoff,
+            SourceKind::Pdf => None,
+        };
+        cutoff.is_none_or(|at| d.collected_at >= at)
+    });
+    sources.extend(reused.into_iter().filter(|d| seen.insert(d.url.clone())));
+
+    // O limite corta as reaproveitadas da web mais antigas; as novas e os PDFs ficam.
+    let mut cut: Vec<usize> = (new_len..sources.len()).filter(|&i| sources[i].kind != SourceKind::Pdf).collect();
+    cut.sort_by_key(|&i| sources[i].collected_at);
+    cut.truncate(sources.len().saturating_sub(MAX_SOURCES));
+    cut.sort_unstable();
+    for i in cut.into_iter().rev() {
+        sources.remove(i);
     }
+    let reused_web = sources[new_len..].iter().any(|d| d.kind != SourceKind::Pdf);
+    for (i, doc) in sources.iter_mut().enumerate() {
+        doc.id = i as u32 + 1;
+    }
+
     let origins: Vec<_> = sections.iter().map(|(_, o)| o.origin).collect();
-    let any_cache = origins.iter().any(|o| matches!(o, Origin::Cached | Origin::Stale));
+    let any_cache = reused_web || origins.iter().any(|o| matches!(o, Origin::Cached | Origin::Stale));
     let oldest_collected_at = sources.iter().map(|s| s.collected_at).min().unwrap_or(queried_at);
     Dataset {
         asset,
@@ -212,6 +242,11 @@ pub async fn run(
     if pdf_count > pdf::MAX_PDFS {
         return Err(AppError::new("too_many_pdfs", "Anexe no máximo 5 PDFs."));
     }
+    // O contexto sai do banco, não da interface (design D66).
+    let history = match input.conversation_id {
+        Some(id) => history_repo::conversation(&state.db.lock().unwrap(), id)?,
+        None => Vec::new(),
+    };
 
     // 2. Configurações e chaves.
     let settings = {
@@ -222,18 +257,18 @@ pub async fn run(
     let ai_key = secrets::get(state, SecretKind::AiApiKey).filter(|_| !settings.ai_model.is_empty());
 
     // Interpretação do pedido (design D57 a D60).
-    let resolution = match interpret::before_ai(&text, chosen) {
+    let resolution = match interpret::before_ai(&text, chosen, &history) {
         Step::Done(resolution) => resolution,
         Step::AskAi(known) => {
             let reply = match &ai_key {
                 Some(key) => {
                     emit(ResearchEvent::Stage { stage: Stage::Interpreting });
-                    interpret::ask_ai(&state.http, &settings, key, &text, pdf_count, &cancel, interpret::AI_LIMIT).await?
+                    interpret::ask_ai(&state.http, &settings, key, &text, pdf_count, &history, &cancel, interpret::AI_LIMIT).await?
                 }
                 None => None,
             };
             let from_ai = reply.and_then(|r| {
-                let parsed = interpret::from_reply(&text, known.as_deref(), &r, pdf_count);
+                let parsed = interpret::from_reply(&text, known.as_deref(), &r, pdf_count, &history);
                 if parsed.is_none() {
                     log::warn!("interpretação do pedido em formato ilegível");
                 }
@@ -241,17 +276,20 @@ pub async fn run(
             });
             match from_ai {
                 Some(resolution) => resolution?,
-                None => interpret::fallback(&text, known)?,
+                None => interpret::fallback(&text, known, &history)?,
             }
         }
     };
-    let interpret::Request { asset, searches, question } = match resolution {
+    let interpret::Request { asset, mut searches, question, query } = match resolution {
         Resolution::Ready(request) => request,
         Resolution::Options(tickers) => {
             emit(ResearchEvent::Options { tickers });
             return Err(AppError::new("asset_ambiguous", "Qual destes ativos você quer pesquisar?"));
         }
     };
+    if input.force_refresh && !history.is_empty() {
+        searches = interpret::with_refresh(&searches);
+    }
     emit(ResearchEvent::Understood { asset: asset.clone(), searches: searches.clone() });
 
     // 3. Seções do cache ou da busca.
@@ -288,7 +326,7 @@ pub async fn run(
             match &search_key {
                 Some(key) => {
                     mark_collecting();
-                    match collector::collect_question(state, &asset, &question, &settings, key).await {
+                    match collector::collect_question(state, &asset, &query, &settings, key).await {
                         Ok(docs) => question_docs = docs,
                         Err(e) => {
                             gaps.push(Gap { label: "Busca da pergunta".into(), reason: e.message.clone() });
@@ -320,7 +358,12 @@ pub async fn run(
 
     // 6. Dataset.
     let fetched = collecting.load(Ordering::SeqCst);
-    let mut dataset = build_dataset(asset, &outcomes, question_docs, pdf_docs, gaps, fetched, Utc::now());
+    let reused = history
+        .last()
+        .filter(|r| r.dataset.asset.ticker == asset.ticker)
+        .map(|r| r.dataset.sources.clone())
+        .unwrap_or_default();
+    let mut dataset = build_dataset(asset, &outcomes, question_docs, pdf_docs, reused, gaps, fetched, Utc::now());
     dataset.searches = Some(searches.clone());
 
     // 7. Sem fontes, a consulta falha.
@@ -340,7 +383,7 @@ pub async fn run(
                 (String::new(), AiStatus::Cancelled, None)
             } else {
                 emit(ResearchEvent::Stage { stage: Stage::Analyzing });
-                let (system, user) = ai::prompt::build_messages(&dataset, &question);
+                let (system, user) = ai::prompt::build_messages(&dataset, &question, &history);
                 let out = ai::client::stream_analysis(&state.http, &settings, &key, system, user, &cancel, |d| {
                     emit(ResearchEvent::Delta { text: d.to_string() })
                 })
@@ -370,6 +413,7 @@ pub async fn run(
     // 11. Histórico.
     let mut result = ResearchResult {
         analysis_id: None,
+        conversation_id: input.conversation_id,
         dataset,
         question,
         analysis_text,
@@ -380,9 +424,13 @@ pub async fn run(
     };
     // Sem histórico o resultado ainda vale: a interface avisa que não foi gravado.
     let saved = history_repo::insert(&state.db.lock().unwrap(), &result);
-    result.analysis_id = saved
-        .map_err(|e| log::error!("não foi possível gravar a pesquisa no histórico: {}", e.code))
-        .ok();
+    match saved {
+        Ok(id) => {
+            result.analysis_id = Some(id);
+            result.conversation_id = result.conversation_id.or(Some(id));
+        }
+        Err(e) => log::error!("não foi possível gravar a pesquisa no histórico: {}", e.code),
+    }
     Ok(result)
 }
 

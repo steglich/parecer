@@ -10,11 +10,19 @@
 }
 
 // A análise é recriada a cada trecho; a âncora de rolagem se prenderia ao bloco seguinte e arrastaria a tela (design D56).
-.pagina-corpo { overflow-anchor: none; }
+.pagina-corpo { overflow-anchor: none; container-type: size; }
+
+.pagina-cabecalho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 
 .conteudo { max-width: 860px; }
 .orientacao { margin: 0; color: var(--cor-texto-suave); }
-app-request-bubble + .resultado { margin-top: 16px; }
+app-conversation-view + .pendencia { margin-top: 16px; }
 .erro { color: var(--cor-erro); }
 
 // Formulário no rodapé, com no máximo metade da altura; só os campos rolam (design D52).

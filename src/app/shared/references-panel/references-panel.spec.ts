@@ -94,6 +94,20 @@ describe('ReferencesPanel', () => {
     });
   }
 
+  it('reabre a cada pedido, sem gravar, e mostra a pergunta', async () => {
+    localStorage.setItem(KEY, 'escondido');
+    const ui = await render();
+    await ui.set('label', 'Pergunta 1 de 2');
+    await ui.set('request', { index: 0 });
+    expect(ui.expanded()).toBe(true);
+    expect(ui.el.querySelector('.posicao')?.textContent).toBe('Pergunta 1 de 2');
+    await ui.click();
+    expect(ui.expanded()).toBe(false);
+    await ui.set('request', { index: 0 });
+    expect(ui.expanded()).toBe(true);
+    expect(localStorage.getItem(KEY)).toBe('escondido');
+  });
+
   it('volta ao normal quando as fontes ou a abertura forçada mudam', async () => {
     localStorage.setItem(KEY, 'escondido');
     const ui = await render(true);

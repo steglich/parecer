@@ -4,6 +4,7 @@ import { ask } from '@tauri-apps/plugin-dialog';
 import { Backend } from '../../core/backend';
 import { HistoryStore } from '../../core/history-store';
 import { AppError, SecretKind, Settings as SettingsModel, SettingsView } from '../../core/models';
+import { ResearchStore } from '../../core/research-store';
 
 type Aviso = { tipo: 'ok' | 'erro'; texto: string } | null;
 
@@ -21,6 +22,7 @@ function mensagem(e: unknown): string {
 export class Settings implements OnInit {
   private readonly backend = inject(Backend);
   private readonly history = inject(HistoryStore);
+  protected readonly research = inject(ResearchStore);
 
   protected readonly form = signal<SettingsModel>({
     aiBaseUrl: '',
@@ -122,6 +124,7 @@ export class Settings implements OnInit {
     if (!ok) return;
     try {
       await this.backend.clearLocalData();
+      this.research.reset();
       void this.history.reload();
       this.avisoDados.set({ tipo: 'ok', texto: 'Cache e histórico apagados' });
     } catch (e) {

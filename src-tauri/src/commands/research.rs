@@ -36,10 +36,11 @@ pub async fn research_asset(
     ticker: Option<String>,
     pdf_paths: Vec<String>,
     force_refresh: bool,
+    conversation_id: Option<i64>,
     on_event: Channel<ResearchEvent>,
 ) -> Result<ResearchResult, AppError> {
     let (_guard, token) = begin(&state)?;
-    let input = ResearchInput { text, ticker, pdf_paths, force_refresh };
+    let input = ResearchInput { text, ticker, pdf_paths, force_refresh, conversation_id };
     research::run(&state, input, |e| {
         let _ = on_event.send(e);
     }, token)

@@ -57,6 +57,8 @@ export interface AppError {
 export interface ResearchResult {
   /** null quando a gravação no histórico falhou. */
   analysisId: number | null;
+  /** null só quando a gravação da primeira resposta falhou. */
+  conversationId: number | null;
   dataset: Dataset;
   question: string;
   analysisText: string;
@@ -67,12 +69,15 @@ export interface ResearchResult {
 }
 
 export interface HistoryItem {
+  /** Identificador da conversa. */
   id: number;
   ticker: string;
   assetType: AssetType;
   question: string;
   aiStatus: AiStatus;
   createdAt: string;
+  /** Quantidade de perguntas da conversa. */
+  turns: number;
 }
 
 export interface Settings {

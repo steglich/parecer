@@ -1,0 +1,26 @@
+@for (t of turns(); track $index) {
+  @let info = t.understood ?? t.dataset;
+  <div class="turno" [class.folga]="roomBelow() && $last && !$first">
+    <app-request-bubble [text]="t.request.text" [asset]="info?.asset" [searches]="info?.searches" />
+    <section class="resultado" [attr.aria-live]="$last ? 'polite' : null">
+      @if (t.error; as e) {
+        <p class="erro" role="alert">{{ e.message }}</p>
+      }
+      @if (t.result && t.result.analysisId === null) {
+        <p class="erro" role="status">Não foi possível gravar esta pesquisa no histórico.</p>
+      }
+      @if (t.dataset; as ds) {
+        <app-result-view
+          [dataset]="ds"
+          [analysisText]="t.analysisText"
+          [aiStatus]="t.result?.aiStatus ?? null"
+          [aiError]="t.result?.aiError ?? null"
+        />
+      }
+    </section>
+    <!-- Conta a pergunta em andamento: o botão não pode surgir depois da rolagem e empurrar o balão. -->
+    @if (turns().length > 1 && t.dataset) {
+      <button type="button" class="referencias" (click)="references.emit($index)">Ver referências</button>
+    }
+  </div>
+}

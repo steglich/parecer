@@ -12,9 +12,9 @@ pub async fn list_history(state: State<'_, AppState>, limit: u32) -> Result<Vec<
 }
 
 #[tauri::command]
-pub async fn get_history_item(state: State<'_, AppState>, id: i64) -> Result<ResearchResult, AppError> {
+pub async fn get_conversation(state: State<'_, AppState>, id: i64) -> Result<Vec<ResearchResult>, AppError> {
     let conn = state.db.lock().unwrap();
-    history_repo::get(&conn, id)?.ok_or_else(|| AppError::new("not_found", "Item não encontrado."))
+    history_repo::conversation(&conn, id)
 }
 
 #[tauri::command]

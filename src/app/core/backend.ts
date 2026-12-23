@@ -41,6 +41,7 @@ export class Backend {
     ticker: string | null,
     pdfPaths: string[],
     forceRefresh: boolean,
+    conversationId: number | null,
     onEvent: (event: ResearchEvent) => void,
   ): Promise<ResearchResult> {
     const channel = new Channel<ResearchEvent>();
@@ -50,6 +51,7 @@ export class Backend {
       ticker,
       pdfPaths,
       forceRefresh,
+      conversationId,
       onEvent: channel,
     });
   }
@@ -62,8 +64,8 @@ export class Backend {
     return invoke<HistoryItem[]>('list_history', { limit });
   }
 
-  getHistoryItem(id: number): Promise<ResearchResult> {
-    return invoke<ResearchResult>('get_history_item', { id });
+  getConversation(id: number): Promise<ResearchResult[]> {
+    return invoke<ResearchResult[]>('get_conversation', { id });
   }
 
   clearLocalData(): Promise<void> {

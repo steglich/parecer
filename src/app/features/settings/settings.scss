@@ -30,6 +30,8 @@ label {
   border-top: 1px solid var(--cor-borda);
 }
 
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
 .estado,
 .ajuda {
   color: var(--cor-texto-suave);

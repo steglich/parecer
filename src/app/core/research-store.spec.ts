@@ -19,6 +19,8 @@ class FakeBackend {
   fail: unknown = null;
   sources = true;
   historyCalls = 0;
+  conversations: (number | null)[] = [];
+  saved: number | null = 1;
   async listHistory() {
     this.historyCalls++;
     return [];
@@ -28,8 +30,10 @@ class FakeBackend {
     _t: string | null,
     _p: string[],
     _f: boolean,
+    conversationId: number | null,
     onEvent: (e: ResearchEvent) => void,
   ): Promise<ResearchResult> {
+    this.conversations.push(conversationId);
     onEvent({ type: 'stage', stage: 'collecting' });
     this.stages.push(TestBed.inject(ResearchStore).stage() ?? '');
     if (this.sources) {
@@ -39,7 +43,8 @@ class FakeBackend {
     }
     if (this.fail) throw this.fail;
     return {
-      analysisId: 1,
+      analysisId: this.saved,
+      conversationId: this.saved,
       dataset,
       question: 'q',
       analysisText: 'Olá mundo',
@@ -61,51 +66,73 @@ describe('ResearchStore', () => {
     store = TestBed.inject(ResearchStore);
   });
 
+  const textos = () => store.turns().map((t) => t.request.text);
+  const last = () => store.turns().at(-1)!;
+
   it('trata os eventos', async () => {
     const p = store.search('PETR4', [], false);
     expect(store.running()).toBe(true);
-    expect(store.dataset()).toEqual(dataset);
-    expect(store.analysisText()).toBe('Olá mundo');
+    expect(last().dataset).toEqual(dataset);
+    expect(last().analysisText).toBe('Olá mundo');
     await p;
     expect(fake.stages).toEqual(['collecting']);
     expect(store.running()).toBe(false);
-    expect(store.result()?.analysisId).toBe(1);
+    expect(last().result?.analysisId).toBe(1);
+    expect(store.conversationId()).toBe(1);
     expect(store.error()).toBeNull();
   });
 
-  it('não guarda o cancelamento como erro', async () => {
-    fake.fail = { code: 'cancelled', message: 'Pesquisa cancelada.' };
+  it('acumula duas perguntas na mesma conversa', async () => {
     await store.search('PETR4', [], false);
-    expect(store.error()).toBeNull();
-    expect(store.running()).toBe(false);
+    await store.search('e os dividendos?', [], false);
+    expect(textos()).toEqual(['PETR4', 'e os dividendos?']);
+    expect(fake.conversations).toEqual([null, 1]);
   });
 
-  it('guarda outros erros', async () => {
-    fake.fail = { code: 'network', message: 'Sem conexão' };
-    await store.search('PETR4', [], false);
-    expect(store.error()?.code).toBe('network');
-  });
-
-  it('guarda o pedido durante a consulta e depois do fim', async () => {
-    const pedido = { text: ' Dividendos de PETR4? ', pdfPaths: ['/d/a.pdf'], forceRefresh: true };
-    const p = store.search(' Dividendos de PETR4? ', ['/d/a.pdf'], true);
-    expect(store.request()).toEqual(pedido);
-    await p;
-    expect(store.request()).toEqual(pedido);
-  });
-
-  for (const [nome, code, sources, mantido] of [
-    ['mantém o pedido depois de um erro', 'network', false, true],
-    ['descarta o pedido cancelado sem fontes', 'cancelled', false, false],
-    ['mantém o pedido cancelado com fontes', 'cancelled', true, true],
-  ] as const) {
-    it(nome, async () => {
-      fake.fail = { code, message: 'x' };
-      fake.sources = sources;
+  for (const code of ['network', 'cancelled']) {
+    it(`devolve o pedido ao formulário (${code} antes das fontes)`, async () => {
       await store.search('PETR4', [], false);
-      expect(store.request()).toEqual(mantido ? { text: 'PETR4', pdfPaths: [], forceRefresh: false } : null);
+      fake.fail = { code, message: 'x' };
+      fake.sources = false;
+      store.text.set('e os dividendos?');
+      await store.search('e os dividendos?', ['/d/a.pdf'], true);
+      expect(textos()).toEqual(['PETR4']);
+      expect([store.text(), store.pdfPaths(), store.forceRefresh()]).toEqual(['e os dividendos?', ['/d/a.pdf'], true]);
+      expect(store.error()?.code ?? null).toBe(code === 'network' ? 'network' : null);
+    });
+
+    it(`mantém o turno (${code} depois das fontes)`, async () => {
+      await store.search('PETR4', [], false);
+      fake.fail = { code, message: 'x' };
+      store.text.set('e os dividendos?');
+      await store.search('e os dividendos?', ['/d/a.pdf'], false);
+      expect(textos()).toEqual(['PETR4', 'e os dividendos?']);
+      expect(last().error?.code ?? null).toBe(code === 'network' ? 'network' : null);
+      expect(store.error()).toBeNull();
+      expect(store.text()).toBe('');
+      expect(store.pdfPaths()).toEqual([]);
     });
   }
+
+  it('começa outra conversa se a primeira resposta não foi gravada', async () => {
+    fake.saved = null;
+    await store.search('PETR4', [], false);
+    await store.search('VALE3', [], false);
+    expect(textos()).toEqual(['VALE3']);
+    expect(fake.conversations).toEqual([null, null]);
+  });
+
+  it('load retoma a conversa e reset esvazia tudo', async () => {
+    const saved = await fake.researchAsset('a', null, [], false, null, () => {});
+    store.load([saved]);
+    expect(textos()).toEqual(['q']);
+    expect(store.conversationId()).toBe(1);
+    store.text.set('rascunho');
+    store.reset();
+    expect(store.turns()).toEqual([]);
+    expect(store.conversationId()).toBeNull();
+    expect(store.text()).toBe('');
+  });
 
   for (const fim of [null, { code: 'network', message: 'Sem conexão' }, { code: 'cancelled', message: 'x' }]) {
     it(`recarrega o histórico ao fim da consulta (${fim?.code ?? 'sucesso'})`, async () => {
@@ -118,17 +145,20 @@ describe('ResearchStore', () => {
   }
 
   it('guarda a interpretação e as opções, e limpa na consulta seguinte', async () => {
-    fake.researchAsset = async (_text, _t, _p, _f, onEvent) => {
+    fake.researchAsset = async (_text, _t, _p, _f, _c, onEvent) => {
       onEvent({ type: 'understood', asset: dataset.asset, searches: ['data', 'news'] });
+      expect(last().understood).toEqual({ asset: dataset.asset, searches: ['data', 'news'] });
       onEvent({ type: 'options', tickers: ['PETR3', 'PETR4'] });
       throw { code: 'asset_ambiguous', message: 'Qual destes ativos você quer pesquisar?' };
     };
     await store.search('Petrobras', [], false);
-    expect(store.understood()).toEqual({ asset: dataset.asset, searches: ['data', 'news'] });
+    expect(store.turns()).toEqual([]);
+    expect(store.failed()?.text).toBe('Petrobras');
     expect(store.options()).toEqual(['PETR3', 'PETR4']);
     fake.researchAsset = () => new Promise(() => {});
     void store.search('VALE3', [], false);
-    expect(store.understood()).toBeNull();
     expect(store.options()).toEqual([]);
+    expect(store.failed()).toBeNull();
+    expect(store.error()).toBeNull();
   });
 });

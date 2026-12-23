@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use crate::ai;
 use crate::collector::ticker;
 use crate::error::AppError;
-use crate::models::{AssetInfo, AssetType, SearchKind, Settings};
+use crate::models::{AssetInfo, AssetType, ResearchResult, SearchKind, Settings};
 use crate::research::{DEFAULT_QUESTION, MAX_QUESTION_CHARS, cancelled};
 
 /// Limite total da chamada de interpretação.
@@ -24,6 +24,8 @@ pub struct Request {
     pub asset: AssetInfo,
     pub searches: Vec<SearchKind>,
     pub question: String,
+    /// Texto da busca da pergunta; em continuações, o `consulta` da IA.
+    pub query: String,
 }
 
 #[derive(Debug)]
@@ -77,22 +79,40 @@ fn options(mut tickers: Vec<String>) -> Resolution {
     Resolution::Options(tickers)
 }
 
-fn ready(text: &str, ticker: String, ai_type: Option<AssetType>, searches: Vec<SearchKind>) -> Resolution {
+/// `history` traz as respostas anteriores da conversa; vazio na primeira pergunta (design D67).
+fn ready(
+    text: &str,
+    ticker: String,
+    ai_type: Option<AssetType>,
+    searches: Vec<SearchKind>,
+    history: &[ResearchResult],
+) -> Resolution {
     let detected = ticker::detect_type(&ticker);
     let format_tells = ticker::is_b3(&ticker) && detected != AssetType::Outro;
-    let asset_type = ai_type.filter(|_| !format_tells).unwrap_or(detected);
-    // Uma só palavra é análise geral.
-    let (searches, question) = if text.contains(char::is_whitespace) {
-        (searches, text.to_string())
-    } else {
+    // Com o mesmo ativo, o tipo da conversa é mantido, para não invalidar o cache.
+    let kept = history.last().map(|r| &r.dataset.asset).filter(|a| a.ticker == ticker).map(|a| a.asset_type);
+    let asset_type = kept.unwrap_or_else(|| ai_type.filter(|_| !format_tells).unwrap_or(detected));
+    // Uma só palavra é análise geral; em continuações, só se for um código.
+    let word = text.trim_matches(|c: char| !c.is_alphanumeric());
+    let general = !text.contains(char::is_whitespace)
+        && (history.is_empty() || b3_code(word).is_some() || word.eq_ignore_ascii_case(&ticker));
+    let (searches, question) = if general {
         (vec![SearchKind::Data, SearchKind::News], DEFAULT_QUESTION.to_string())
+    } else {
+        (searches, text.to_string())
     };
     let asset = AssetInfo { ticker, asset_type, type_from_user: false };
-    Resolution::Ready(Request { asset, searches, question })
+    let query = question.clone();
+    Resolution::Ready(Request { asset, searches, question, query })
+}
+
+/// "Atualizar dados" em uma continuação refaz ao menos os dados e as notícias.
+pub fn with_refresh(searches: &[SearchKind]) -> Vec<SearchKind> {
+    ALL.into_iter().filter(|k| *k != SearchKind::Question || searches.contains(k)).collect()
 }
 
 /// Regras que valem antes da IA (D57). `text` já passou por `clean_text`, `chosen` por `ticker::normalize`.
-pub fn before_ai(text: &str, chosen: Option<String>) -> Step {
+pub fn before_ai(text: &str, chosen: Option<String>, history: &[ResearchResult]) -> Step {
     let known = match chosen {
         Some(t) => Some(t),
         None => {
@@ -105,13 +125,17 @@ pub fn before_ai(text: &str, chosen: Option<String>) -> Step {
     };
     match (b3_code(text), known) {
         (Some(code), Some(ticker)) if ticker::detect_type(&code) != AssetType::Outro => {
-            Step::Done(ready(text, ticker, None, vec![]))
+            Step::Done(ready(text, ticker, None, vec![], history))
         }
         (_, known) => Step::AskAi(known),
     }
 }
 
-fn searches_from(value: &Value, pdf_count: usize) -> Vec<SearchKind> {
+fn searches_from(value: &Value, pdf_count: usize, same_asset: bool) -> Vec<SearchKind> {
+    // As fontes da conversa podem bastar.
+    if same_asset && value.as_array().is_some_and(Vec::is_empty) {
+        return Vec::new();
+    }
     let mut searches = match value.as_array() {
         Some(list) => {
             let has = |name: &str| list.iter().any(|v| v.as_str() == Some(name));
@@ -141,16 +165,31 @@ pub fn from_reply(
     known: Option<&str>,
     reply: &str,
     pdf_count: usize,
+    history: &[ResearchResult],
 ) -> Option<Result<Resolution, AppError>> {
     let json = reply.get(reply.find('{')?..=reply.rfind('}')?)?;
     let v: Value = serde_json::from_str(json).ok()?;
+    let current = history.last().map(|r| r.dataset.asset.ticker.clone());
     let ticker = match known {
         Some(t) => t.to_string(),
         None => {
             let mut found = Vec::new();
-            for item in v["opcoes"].as_array().into_iter().flatten().chain([&v["ativo"]]) {
+            let items = || v["opcoes"].as_array().into_iter().flatten().chain([&v["ativo"]]);
+            for item in items() {
                 if let Some(t) = item.as_str().and_then(|s| ticker::normalize(s).ok()) {
                     push_unique(&mut found, t);
+                }
+            }
+            // Em continuações (D67): nada citado, ou o próprio ativo da conversa, mantém o ativo.
+            // Um ativo citado e não reconhecido não é substituído por ele.
+            if let Some(current) = &current {
+                let filled = |v: &Value| !v.is_null() && v.as_str().is_none_or(|s| !s.trim().is_empty());
+                let named = v["ativo"].as_str().and_then(|s| ticker::normalize(s).ok());
+                let keeps = !items().any(filled)
+                    || named.as_ref() == Some(current)
+                    || (!filled(&v["ativo"]) && found.contains(current));
+                if keeps {
+                    found = vec![current.clone()];
                 }
             }
             if found.len() > 1 {
@@ -168,7 +207,15 @@ pub fn from_reply(
         }
     };
     let ai_type = serde_json::from_value(v["tipo"].clone()).ok();
-    Some(Ok(ready(text, ticker, ai_type, searches_from(&v["buscas"], pdf_count))))
+    let searches = searches_from(&v["buscas"], pdf_count, current.as_ref() == Some(&ticker));
+    let mut resolution = ready(text, ticker, ai_type, searches, history);
+    if let Resolution::Ready(request) = &mut resolution {
+        let query = v["consulta"].as_str().map(str::trim).filter(|q| !q.is_empty());
+        if let Some(query) = query.filter(|_| !history.is_empty() && request.question != DEFAULT_QUESTION) {
+            request.query = query.to_string();
+        }
+    }
+    Some(Ok(resolution))
 }
 
 /// Uma palavra de 1 a 5 letras, com sufixo opcional como `.B`.
@@ -182,14 +229,19 @@ fn foreign_code(text: &str) -> Option<String> {
 }
 
 /// Reserva sem IA (D60).
-pub fn fallback(text: &str, known: Option<String>) -> Result<Resolution, AppError> {
-    let ticker = known.or_else(|| foreign_code(text)).ok_or_else(|| {
+pub fn fallback(text: &str, known: Option<String>, history: &[ResearchResult]) -> Result<Resolution, AppError> {
+    // Em continuações, "ok" não é um código do exterior: vale o ativo da conversa.
+    let implied = || match history.last() {
+        Some(r) => Some(r.dataset.asset.ticker.clone()),
+        None => foreign_code(text),
+    };
+    let ticker = known.or_else(implied).ok_or_else(|| {
         AppError::new(
             "asset_unknown",
             "Não foi possível identificar o ativo sem a IA. Inclua o código no texto, como PETR4.",
         )
     })?;
-    Ok(ready(text, ticker, None, ALL.to_vec()))
+    Ok(ready(text, ticker, None, ALL.to_vec(), history))
 }
 
 /// Chamada de D58. `Ok(None)` quando falhou e vale a reserva; `Err` só no cancelamento.
@@ -199,10 +251,11 @@ pub async fn ask_ai(
     api_key: &str,
     text: &str,
     pdf_count: usize,
+    history: &[ResearchResult],
     cancel: &CancellationToken,
     limit: Duration,
 ) -> Result<Option<String>, AppError> {
-    let (system, user) = ai::interpret_prompt::build_messages(text, pdf_count, Utc::now());
+    let (system, user) = ai::interpret_prompt::build_messages(text, pdf_count, Utc::now(), history);
     let call = ai::client::stream_analysis(http, settings, api_key, system, user, cancel, |_| {});
     let result = tokio::time::timeout(limit, call).await;
     if cancel.is_cancelled() {
@@ -260,7 +313,7 @@ mod tests {
     #[test]
     fn codigo_sozinho_sem_ia() {
         for (text, ticker, t) in [("PETR4", "PETR4", AssetType::Acao), ("petr4", "PETR4", AssetType::Acao), ("aapl34", "AAPL34", AssetType::Bdr)] {
-            let r = request(done(before_ai(text, None)));
+            let r = request(done(before_ai(text, None, &[])));
             assert_eq!((r.asset.ticker.as_str(), r.asset.asset_type), (ticker, t), "{text}");
             assert_eq!(r.searches, [Data, News]);
             assert_eq!(r.question, DEFAULT_QUESTION);
@@ -276,10 +329,10 @@ mod tests {
             ("AAPL", None),
             ("Petrobras", None),
         ] {
-            assert_eq!(asked(before_ai(text, None)).as_deref(), known, "{text}");
+            assert_eq!(asked(before_ai(text, None, &[])).as_deref(), known, "{text}");
         }
         // O escolhido vale mais que os dois códigos do texto.
-        assert_eq!(asked(before_ai("PETR4 ou VALE3?", Some("VALE3".into()))).as_deref(), Some("VALE3"));
+        assert_eq!(asked(before_ai("PETR4 ou VALE3?", Some("VALE3".into()), &[])).as_deref(), Some("VALE3"));
     }
 
     #[test]
@@ -288,7 +341,7 @@ mod tests {
             ("PETR4 ou vale3? petr4", vec!["PETR4", "VALE3"]),
             ("AAAA3 BBBB3 CCCC3 DDDD3 EEEE3 FFFF3", vec!["AAAA3", "BBBB3", "CCCC3", "DDDD3", "EEEE3"]),
         ] {
-            match done(before_ai(text, None)) {
+            match done(before_ai(text, None, &[])) {
                 Resolution::Options(o) => assert_eq!(o, expected),
                 r => panic!("{r:?}"),
             }
@@ -311,7 +364,7 @@ mod tests {
             (None, r#"{"ativo":"SPY","tipo":"etf","buscas":["noticias"]}"#, 0, "SPY", AssetType::Etf, &[News]),
         ];
         for (known, reply, pdfs, ticker, asset_type, searches) in cases {
-            let r = request(from_reply(q, known, reply, pdfs).unwrap().unwrap());
+            let r = request(from_reply(q, known, reply, pdfs, &[]).unwrap().unwrap());
             assert_eq!(r.asset.ticker, ticker, "{reply}");
             assert_eq!(r.asset.asset_type, asset_type, "{reply}");
             assert_eq!(r.searches, searches, "{reply}");
@@ -322,31 +375,31 @@ mod tests {
     #[test]
     fn resposta_sem_ativo_com_opcoes_ou_ilegivel() {
         for reply in [r#"{"ativo":null,"opcoes":[]}"#, r#"{"ativo":"ABCDEFGHIJKLM"}"#] {
-            let e = from_reply("o que é yield?", None, reply, 0).unwrap().unwrap_err();
+            let e = from_reply("o que é yield?", None, reply, 0, &[]).unwrap().unwrap_err();
             assert_eq!(e.code, "asset_unknown");
             assert_eq!(e.message, "Não identifiquei o ativo. Inclua o código ou o nome, como PETR4 ou Maxi Renda.");
         }
-        match from_reply("a Petrobras", None, r#"{"ativo":null,"opcoes":["PETR3","PETR4"]}"#, 0).unwrap().unwrap() {
+        match from_reply("a Petrobras", None, r#"{"ativo":null,"opcoes":["PETR3","PETR4"]}"#, 0, &[]).unwrap().unwrap() {
             Resolution::Options(o) => assert_eq!(o, ["PETR3", "PETR4"]),
             r => panic!("{r:?}"),
         }
         for reply in ["não sei", "} {", "{ativo: PETR4}", ""] {
-            assert!(from_reply("q", None, reply, 0).is_none(), "{reply}");
+            assert!(from_reply("q", None, reply, 0, &[]).is_none(), "{reply}");
         }
     }
 
     #[test]
     fn reserva_sem_ia() {
         for (text, ticker) in [("aapl", "AAPL"), ("brk.b", "BRK.B")] {
-            let r = request(fallback(text, None).unwrap());
+            let r = request(fallback(text, None, &[]).unwrap());
             assert_eq!((r.asset.ticker.as_str(), r.asset.asset_type), (ticker, AssetType::Acao));
             assert_eq!(r.searches, [Data, News]);
         }
-        let r = request(fallback("como vai PETR4?", Some("PETR4".into())).unwrap());
+        let r = request(fallback("como vai PETR4?", Some("PETR4".into()), &[]).unwrap());
         assert_eq!(r.searches, [Data, News, Question]);
         assert_eq!(r.question, "como vai PETR4?");
         for text in ["Petrobras", "dividendos da Petrobras", "maio26"] {
-            let e = fallback(text, None).unwrap_err();
+            let e = fallback(text, None, &[]).unwrap_err();
             assert_eq!(e.code, "asset_unknown");
             assert_eq!(e.message, "Não foi possível identificar o ativo sem a IA. Inclua o código no texto, como PETR4.");
         }
@@ -359,7 +412,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let http = reqwest::Client::new();
         let (r, ()) = tokio::join!(
-            ask_ai(&http, &settings, "k", "resuma o MXRF11", 2, &cancel, Duration::from_millis(limit_ms)),
+            ask_ai(&http, &settings, "k", "resuma o MXRF11", 2, &[], &cancel, Duration::from_millis(limit_ms)),
             async {
                 if let Some(ms) = cancel_after {
                     tokio::time::sleep(Duration::from_millis(ms)).await;
@@ -390,5 +443,94 @@ mod tests {
         assert_eq!(r.unwrap(), None);
         let (r, _s) = call(slow, Some(100), 5000).await;
         assert_eq!(r.unwrap_err().code, "cancelled");
+    }
+
+    // ---- continuação (fase 14) ----
+
+    fn talk(ticker: &str, asset_type: AssetType) -> Vec<ResearchResult> {
+        let mut r = crate::db::history_repo::tests::exemplo(ticker, 0);
+        r.dataset.asset.asset_type = asset_type;
+        vec![r]
+    }
+
+    #[test]
+    fn respostas_da_ia_em_continuacao() {
+        let h = talk("MXRF11", AssetType::Fii);
+        // (texto, resposta, código, tipo, buscas)
+        let cases: [(&str, &str, &str, AssetType, &[SearchKind]); 7] = [
+            ("e o rendimento?", r#"{"ativo":null,"opcoes":[],"tipo":"etf","buscas":["dados"]}"#, "MXRF11", AssetType::Fii, &[Data]),
+            ("e a vale?", r#"{"ativo":"VALE3","buscas":["dados"]}"#, "VALE3", AssetType::Acao, &[Data]),
+            ("e esse fundo?", r#"{"opcoes":["HGLG11","MXRF11"],"buscas":[]}"#, "MXRF11", AssetType::Fii, &[]),
+            ("explique melhor", r#"{"buscas":[]}"#, "MXRF11", AssetType::Fii, &[]),
+            ("e a vale?", r#"{"ativo":"VALE3","buscas":[]}"#, "VALE3", AssetType::Acao, &[Data]),
+            ("Dividendos?", r#"{"buscas":["pergunta"]}"#, "MXRF11", AssetType::Fii, &[Data, Question]),
+            ("ok", r#"{"buscas":[]}"#, "MXRF11", AssetType::Fii, &[]),
+        ];
+        for (text, reply, ticker, asset_type, searches) in cases {
+            let r = request(from_reply(text, None, reply, 0, &h).unwrap().unwrap());
+            assert_eq!((r.asset.ticker.as_str(), r.asset.asset_type), (ticker, asset_type), "{text} {reply}");
+            assert_eq!(r.searches, searches, "{text} {reply}");
+            assert_eq!((r.question.as_str(), r.query.as_str()), (text, text), "{reply}");
+        }
+    }
+
+    #[test]
+    fn ativo_da_resposta_em_continuacao() {
+        let h = talk("MXRF11", AssetType::Fii);
+        // (resposta, ativo ou opções esperadas; vazio é `asset_unknown`)
+        let cases: [(&str, &[&str]); 12] = [
+            (r#"{}"#, &["MXRF11"]),
+            (r#"{"ativo":null,"opcoes":[]}"#, &["MXRF11"]),
+            (r#"{"ativo":"","opcoes":[""]}"#, &["MXRF11"]),
+            (r#"{"ativo":null,"opcoes":["HGLG11","MXRF11"]}"#, &["MXRF11"]),
+            (r#"{"ativo":"mxrf11","opcoes":["HGLG11","KNRI11"]}"#, &["MXRF11"]),
+            (r#"{"ativo":"PETR 4"}"#, &[]),
+            (r#"{"ativo":null,"opcoes":["4PETR","PETR4$"]}"#, &[]),
+            (r#"{"ativo":"ABCDEFGHIJKLM","opcoes":[]}"#, &[]),
+            (r#"{"ativo":"VALE3"}"#, &["VALE3"]),
+            (r#"{"ativo":"VALE3","opcoes":["MXRF11"]}"#, &["MXRF11", "VALE3"]),
+            (r#"{"ativo":null,"opcoes":["PETR3","PETR4"]}"#, &["PETR3", "PETR4"]),
+            (r#"{"ativo":null,"opcoes":["HGLG11"]}"#, &["HGLG11"]),
+        ];
+        for (reply, expected) in cases {
+            let got = match from_reply("e esse?", None, reply, 0, &h).unwrap() {
+                Ok(Resolution::Ready(r)) => vec![r.asset.ticker],
+                Ok(Resolution::Options(o)) => o,
+                Err(e) => {
+                    assert_eq!(e.code, "asset_unknown", "{reply}");
+                    vec![]
+                }
+            };
+            assert_eq!(got, expected, "{reply}");
+        }
+    }
+
+    #[test]
+    fn consulta_so_em_continuacao() {
+        let reply = r#"{"ativo":"PETR4","consulta":" dividendos de PETR4 em 2025 "}"#;
+        let h = talk("PETR4", AssetType::Acao);
+        let r = request(from_reply("e no ano passado?", None, reply, 0, &h).unwrap().unwrap());
+        assert_eq!((r.question.as_str(), r.query.as_str()), ("e no ano passado?", "dividendos de PETR4 em 2025"));
+        let r = request(from_reply("e no ano passado?", None, reply, 0, &[]).unwrap().unwrap());
+        assert_eq!(r.query, "e no ano passado?");
+    }
+
+    #[test]
+    fn sem_ia_em_continuacao() {
+        let h = talk("MXRF11", AssetType::Fii);
+        let r = request(fallback("ok", None, &h).unwrap());
+        assert_eq!((r.asset.ticker.as_str(), r.asset.asset_type, r.question.as_str()), ("MXRF11", AssetType::Fii, "ok"));
+        assert_eq!(r.searches, [Data, News, Question]);
+        let r = request(fallback("e VALE3?", Some("VALE3".into()), &h).unwrap());
+        assert_eq!(r.asset.ticker, "VALE3");
+        // Um código sozinho continua sendo análise geral.
+        let r = request(done(before_ai("petr4", None, &h)));
+        assert_eq!((r.asset.ticker.as_str(), r.question.as_str()), ("PETR4", DEFAULT_QUESTION));
+    }
+
+    #[test]
+    fn atualizar_dados() {
+        assert_eq!(with_refresh(&[]), [Data, News]);
+        assert_eq!(with_refresh(&[Question]), [Data, News, Question]);
     }
 }

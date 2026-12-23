@@ -75,7 +75,7 @@
       <h2>Dados locais</h2>
       <p class="ajuda">Apaga o cache das buscas e o histórico de pesquisas. As configurações e as chaves continuam gravadas.</p>
       <div class="acoes">
-        <button type="button" (click)="limparDados()">Limpar cache e histórico</button>
+        <button type="button" (click)="limparDados()" [disabled]="research.running()">Limpar cache e histórico</button>
       </div>
       @if (avisoDados(); as a) {
         <p class="aviso" [class.erro]="a.tipo === 'erro'" [attr.role]="a.tipo === 'erro' ? 'alert' : 'status'">{{ a.texto }}</p>

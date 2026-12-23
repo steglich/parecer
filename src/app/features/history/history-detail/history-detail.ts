@@ -1,14 +1,13 @@
-import { Component, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { Backend } from '../../../core/backend';
-import { formatDateTime, isAiUnavailable } from '../../../core/format';
 import { AppError, ResearchResult } from '../../../core/models';
+import { ResearchStore, savedTurn } from '../../../core/research-store';
+import { ConversationView, referencesSelection } from '../../../shared/conversation-view/conversation-view';
 import { ReferencesPanel } from '../../../shared/references-panel/references-panel';
-import { RequestBubble } from '../../../shared/request-bubble/request-bubble';
-import { ResultView } from '../../../shared/result-view/result-view';
 
 @Component({
-  imports: [ReferencesPanel, RequestBubble, RouterLink, ResultView],
+  imports: [ConversationView, ReferencesPanel, RouterLink],
   selector: 'app-history-detail',
   styleUrl: './history-detail.scss',
   templateUrl: './history-detail.html',
@@ -18,10 +17,12 @@ export class HistoryDetail {
   readonly id = input.required<string>();
 
   private readonly backend = inject(Backend);
-  protected readonly result = signal<ResearchResult | null>(null);
+  private readonly router = inject(Router);
+  protected readonly store = inject(ResearchStore);
+  private readonly results = signal<ResearchResult[]>([]);
+  protected readonly turns = computed(() => this.results().map(savedTurn));
+  protected readonly selection = referencesSelection(this.turns);
   protected readonly error = signal('');
-  protected readonly formatDateTime = formatDateTime;
-  protected readonly isAiUnavailable = isAiUnavailable;
 
   private readonly body = viewChild<ElementRef<HTMLElement>>('corpo');
 
@@ -36,15 +37,21 @@ export class HistoryDetail {
   }
 
   private async load(id: number, stale: () => boolean): Promise<void> {
-    this.result.set(null);
+    this.results.set([]);
+    this.selection.picked.set(null);
     this.error.set('');
     const body = this.body()?.nativeElement;
     if (body) body.scrollTop = 0;
     try {
-      const result = await this.backend.getHistoryItem(id);
-      if (!stale()) this.result.set(result);
+      const results = await this.backend.getConversation(id);
+      if (!stale()) this.results.set(results);
     } catch (e) {
       if (!stale()) this.error.set((e as AppError)?.message ?? String(e));
     }
+  }
+
+  protected resume(): void {
+    this.store.load(this.results());
+    void this.router.navigate(['/']);
   }
 }

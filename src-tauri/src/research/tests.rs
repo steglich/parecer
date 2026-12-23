@@ -61,7 +61,7 @@ fn state(search: &str, ai: &str, search_key: bool, ai_key: bool) -> AppState {
 }
 
 fn input(t: &str) -> ResearchInput {
-    ResearchInput { text: t.into(), ticker: None, pdf_paths: vec![], force_refresh: false }
+    ResearchInput { text: t.into(), ticker: None, pdf_paths: vec![], force_refresh: false, conversation_id: None }
 }
 
 async fn run_collect(st: &AppState, inp: ResearchInput) -> (Result<ResearchResult, AppError>, Vec<ResearchEvent>) {
@@ -239,6 +239,7 @@ fn ordem_numeracao_e_repetidos() {
         vec![doc("q1", SourceKind::Web, 5)],
         vec![doc("p1", SourceKind::Pdf, 5)],
         vec![],
+        vec![],
         true,
         Utc::now(),
     );
@@ -258,16 +259,108 @@ fn from_cache_stale_e_datas() {
     let cached = outcome(vec![doc("a", SourceKind::Web, 50)], Origin::Cached);
     let fresh = outcome(vec![doc("b", SourceKind::News, 2)], Origin::Fresh);
     let stale = outcome(vec![doc("c", SourceKind::News, 90)], Origin::Stale);
-    let ds = build_dataset(a(), &both(&cached, &cached), vec![], vec![], vec![], false, now);
+    let ds = build_dataset(a(), &both(&cached, &cached), vec![], vec![], vec![], vec![], false, now);
     assert!(ds.from_cache && !ds.stale);
-    let ds = build_dataset(a(), &both(&cached, &fresh), vec![], vec![], vec![], true, now);
+    let ds = build_dataset(a(), &both(&cached, &fresh), vec![], vec![], vec![], vec![], true, now);
     assert!(!ds.from_cache);
     assert_eq!(ds.oldest_collected_at, cached.docs[0].collected_at);
-    let ds = build_dataset(a(), &both(&cached, &stale), vec![], vec![], vec![], false, now);
+    let ds = build_dataset(a(), &both(&cached, &stale), vec![], vec![], vec![], vec![], false, now);
     assert!(ds.stale);
     let vazio = outcome(vec![], Origin::Failed);
-    let ds = build_dataset(a(), &both(&vazio, &vazio), vec![], vec![], vec![], false, now);
+    let ds = build_dataset(a(), &both(&vazio, &vazio), vec![], vec![], vec![], vec![], false, now);
     assert_eq!(ds.oldest_collected_at, now);
+}
+
+// ---- fontes reaproveitadas (fase 14) ----
+
+fn urls(ds: &Dataset) -> Vec<&str> {
+    ds.sources.iter().map(|s| s.url.as_str()).collect()
+}
+
+fn previous() -> Vec<SourceDoc> {
+    vec![doc("w", SourceKind::Web, 60), doc("n", SourceKind::News, 60), doc("a.pdf", SourceKind::Pdf, 60)]
+}
+
+fn reuse(sections: &[(SectionKind, SectionOutcome)], question: Vec<SourceDoc>, pdfs: Vec<SourceDoc>, reused: Vec<SourceDoc>) -> Dataset {
+    build_dataset(asset("PETR4", AssetType::Acao), sections, question, pdfs, reused, vec![], false, Utc::now())
+}
+
+#[test]
+fn sem_busca_usa_as_anteriores() {
+    let before = previous();
+    let ds = reuse(&[], vec![], vec![], before.clone());
+    assert_eq!(urls(&ds), ["w", "n", "a.pdf"]);
+    assert_eq!(ds.sources.iter().map(|s| s.id).collect::<Vec<_>>(), [1, 2, 3]);
+    assert!(ds.from_cache && !ds.stale);
+    assert_eq!(ds.oldest_collected_at, before[0].collected_at);
+    assert!(!reuse(&[], vec![], vec![], vec![before[2].clone()]).from_cache);
+}
+
+#[test]
+fn troca_por_tipo_e_busca_que_falha() {
+    let data = outcome(vec![doc("w2", SourceKind::Web, 1)], Origin::Fresh);
+    let ds = reuse(&[(SectionKind::Data, data)], vec![], vec![], previous());
+    assert_eq!(urls(&ds), ["w2", "n", "a.pdf"]);
+
+    let news = outcome(vec![doc("n2", SourceKind::News, 1)], Origin::Cached);
+    let failed = outcome(vec![], Origin::Failed);
+    let ds = reuse(&[(SectionKind::Data, failed), (SectionKind::News, news)], vec![], vec![], previous());
+    assert_eq!(urls(&ds), ["n2", "w", "a.pdf"]);
+
+    let stale = outcome(vec![doc("velha", SourceKind::Web, 90)], Origin::Stale);
+    let ds = reuse(&[(SectionKind::Data, stale)], vec![], vec![], previous());
+    assert_eq!(urls(&ds), ["velha", "w", "n", "a.pdf"]);
+    assert!(ds.stale);
+}
+
+#[test]
+fn dados_do_cache_mantem_o_que_veio_depois() {
+    let data = doc("d", SourceKind::Web, 10);
+    let question = doc("q", SourceKind::Web, 9);
+    let cached = outcome(vec![data.clone()], Origin::Cached);
+    let ds = reuse(&[(SectionKind::Data, cached)], vec![], vec![], vec![data, question]);
+    assert_eq!(urls(&ds), ["d", "q"]);
+}
+
+#[test]
+fn dados_novos_retiram_as_anteriores() {
+    let before = vec![doc("d", SourceKind::Web, 10), doc("q", SourceKind::Web, 9)];
+    let fresh = outcome(vec![doc("d2", SourceKind::Web, 0)], Origin::Fresh);
+    let ds = reuse(&[(SectionKind::Data, fresh)], vec![], vec![], before);
+    assert_eq!(urls(&ds), ["d2"]);
+}
+
+#[test]
+fn cache_mais_novo_retira_as_antigas() {
+    let before = vec![doc("d", SourceKind::Web, 60), doc("q", SourceKind::Web, 59)];
+    let cached = outcome(vec![doc("d2", SourceKind::Web, 5)], Origin::Cached);
+    let ds = reuse(&[(SectionKind::Data, cached)], vec![], vec![], before);
+    assert_eq!(urls(&ds), ["d2"]);
+}
+
+#[test]
+fn pergunta_pdfs_e_repetidos() {
+    let pdfs = vec![doc("a.pdf", SourceKind::Pdf, 0), doc("b.pdf", SourceKind::Pdf, 0)];
+    let new_a = pdfs[0].collected_at;
+    let question = vec![doc("q", SourceKind::Web, 0), doc("w", SourceKind::Web, 0)];
+    let ds = reuse(&[], question, pdfs, previous());
+    assert_eq!(urls(&ds), ["q", "w", "a.pdf", "b.pdf", "n"]);
+    assert_eq!(ds.sources[2].collected_at, new_a);
+}
+
+#[test]
+fn limite_de_trinta_fontes() {
+    // 26 da web e 2 PDFs; "web0" é a mais antiga.
+    let mut before: Vec<_> = (0..26).map(|i| doc(&format!("web{i}"), SourceKind::Web, 100 - i)).collect();
+    before.push(doc("a.pdf", SourceKind::Pdf, 500));
+    before.push(doc("b.pdf", SourceKind::Pdf, 500));
+    let new: Vec<_> = (0..5).map(|i| doc(&format!("q{i}"), SourceKind::Web, 0)).collect();
+    let ds = reuse(&[], new, vec![], before);
+    let u = urls(&ds);
+    assert_eq!(u.len(), 30);
+    assert!(u.starts_with(&["q0", "q1", "q2", "q3", "q4", "web3"]));
+    assert!(u.ends_with(&["web25", "a.pdf", "b.pdf"]));
+    assert_eq!(ds.sources.last().unwrap().id, 30);
 }
 
 // ---- run (4.3) ----
@@ -338,7 +431,7 @@ async fn erro_no_meio_da_resposta() {
         .await;
     let st = state(&s.uri(), &ai.uri(), true, true);
     let r = run_collect(&st, input("PETR4")).await.0.unwrap();
-    let saved = history_repo::get(&st.db.lock().unwrap(), r.analysis_id.unwrap()).unwrap().unwrap();
+    let saved = history_repo::conversation(&st.db.lock().unwrap(), r.conversation_id.unwrap()).unwrap().remove(0);
     for item in [r, saved] {
         assert_eq!(item.ai_status, AiStatus::Partial);
         assert_eq!(item.analysis_text, "Começo");
@@ -751,4 +844,90 @@ async fn cancelar_durante_a_interpretacao() {
     assert!(elapsed < std::time::Duration::from_secs(1), "{elapsed:?}");
     assert_eq!(count(&s).await, 0);
     assert_eq!(history_len(&st), 0);
+}
+
+// ---- conversa (fase 14) ----
+
+fn follow(text: &str, conversation_id: Option<i64>) -> ResearchInput {
+    ResearchInput { conversation_id, ..input(text) }
+}
+
+#[tokio::test]
+async fn duas_perguntas_na_mesma_conversa() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"buscas":[]}"#).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let first = run_collect(&st, input("PETR4")).await.0.unwrap();
+    assert_eq!(first.conversation_id, first.analysis_id);
+    let second = run_collect(&st, follow("explique melhor", first.conversation_id)).await.0.unwrap();
+    assert_eq!(second.conversation_id, first.conversation_id);
+    assert_ne!(second.analysis_id, first.analysis_id);
+    assert_eq!(count(&s).await, 2);
+    assert_eq!(second.dataset.asset.ticker, "PETR4");
+    assert_eq!(urls(&second.dataset), urls(&first.dataset));
+    assert_eq!(second.dataset.searches, Some(vec![]));
+    assert!(second.dataset.from_cache);
+    assert!(bodies(&ai).await.last().unwrap().contains("## Conversa anterior"));
+    assert_eq!(history_len(&st), 1);
+
+    // Outro ativo: nenhuma fonte do anterior.
+    let third = run_collect(&st, follow("e a VALE3?", first.conversation_id)).await.0.unwrap();
+    assert_eq!(third.dataset.asset.ticker, "VALE3");
+    assert_eq!(third.dataset.searches, Some(vec![SearchKind::Data]));
+    assert_eq!(count(&s).await, 3);
+    assert!(third.dataset.sources.iter().all(|d| d.kind == SourceKind::Web));
+}
+
+#[tokio::test]
+async fn conversa_inexistente() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
+    assert_eq!(err_code(&st, follow("PETR4", Some(99))).await, "conversation_not_found");
+    assert_eq!(count(&s).await, 0);
+}
+
+#[tokio::test]
+async fn cancelar_a_segunda_pergunta() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let st = state(&s.uri(), "http://127.0.0.1:1", true, false);
+    let first = run_collect(&st, input("PETR4")).await.0.unwrap();
+    let before = serde_json::to_value(history_repo::conversation(&st.db.lock().unwrap(), first.conversation_id.unwrap()).unwrap()).unwrap();
+
+    let slow = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_secs(10)))
+        .mount(&slow)
+        .await;
+    let st = AppState { search_base_url: slow.uri(), ..st };
+    let inp = ResearchInput { force_refresh: true, ..follow("e hoje?", first.conversation_id) };
+    let (e, _) = run_cancelled(&st, inp, requests(&slow, 1)).await;
+    assert_eq!(e.code, "cancelled");
+    let after = serde_json::to_value(history_repo::conversation(&st.db.lock().unwrap(), first.conversation_id.unwrap()).unwrap()).unwrap();
+    assert_eq!(after, before);
+}
+
+#[tokio::test]
+async fn busca_da_pergunta_usa_a_consulta() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"buscas":["pergunta"],"consulta":"dividendos de PETR4 em 2025"}"#).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let first = run_collect(&st, input("PETR4")).await.0.unwrap();
+    let r = run_collect(&st, follow("e no ano passado?", first.conversation_id)).await.0.unwrap();
+    let sent = bodies(&s).await.pop().unwrap();
+    assert!(sent.contains("PETR4") && sent.contains("dividendos"), "{sent}");
+    assert_eq!(r.question, "e no ano passado?");
+}
+
+#[tokio::test]
+async fn atualizar_dados_em_continuacao_sem_buscas_da_ia() {
+    let s = tavily(DADOS, NOTICIAS).await;
+    let ai = ai_reading(r#"{"buscas":[]}"#).await;
+    let st = state(&s.uri(), &ai.uri(), true, true);
+    let first = run_collect(&st, input("PETR4")).await.0.unwrap();
+    let inp = ResearchInput { force_refresh: true, ..follow("e agora?", first.conversation_id) };
+    let r = run_collect(&st, inp).await.0.unwrap();
+    assert_eq!(r.dataset.searches, Some(vec![SearchKind::Data, SearchKind::News]));
+    let sent = bodies(&s).await;
+    assert_eq!(sent.len(), 4);
+    assert_eq!(sent[2..].iter().filter(|b| b.contains(r#""topic":"news""#)).count(), 1);
 }

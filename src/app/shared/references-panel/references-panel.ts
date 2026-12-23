@@ -14,21 +14,26 @@ export class ReferencesPanel {
   readonly sources = input<SourceDoc[]>([]);
   /** Abre o painel mesmo escondido, sem mudar a preferência. */
   readonly forceOpen = input(false);
+  /** Objeto novo a cada "Ver referências": abre como `forceOpen`, mesmo depois de fechado. */
+  readonly request = input<object | null>(null);
+  /** De qual pergunta são as fontes. */
+  readonly label = input('');
 
   private readonly preference = inject(PanelPreference);
   private readonly dismissed = linkedSignal({
-    source: () => [this.sources(), this.forceOpen()],
+    source: () => [this.sources(), this.forceOpen(), this.request()],
     computation: () => false,
   });
 
-  protected readonly visible = computed(() => this.preference.open() || (this.forceOpen() && !this.dismissed()));
+  private readonly forced = computed(() => this.forceOpen() || !!this.request());
+  protected readonly visible = computed(() => this.preference.open() || (this.forced() && !this.dismissed()));
 
   protected toggle(): void {
     if (!this.visible()) {
       this.preference.setOpen(true);
       return;
     }
-    if (this.forceOpen()) this.dismissed.set(true);
+    if (this.forced()) this.dismissed.set(true);
     if (this.preference.open()) this.preference.setOpen(false);
   }
 }

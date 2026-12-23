@@ -19,7 +19,12 @@
                 <span class="tipo">{{ typeLabel(item.assetType) }}</span>
                 <span class="pergunta">{{ short(item.question) }}</span>
                 <span class="situacao" [class.ok]="item.aiStatus === 'ok'">{{ statusLabels[item.aiStatus] }}</span>
-                <span class="data">{{ formatDateTime(item.createdAt) }}</span>
+                <span class="data">
+                  @if (item.turns > 1) {
+                    {{ item.turns }} perguntas ·
+                  }
+                  {{ formatDateTime(item.createdAt) }}
+                </span>
               </a>
             </li>
           }

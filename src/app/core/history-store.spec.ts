@@ -10,6 +10,7 @@ const item = (id: number): HistoryItem => ({
   question: 'q',
   aiStatus: 'ok',
   createdAt: '2026-11-15T17:30:00Z',
+  turns: 1,
 });
 
 describe('HistoryStore', () => {
