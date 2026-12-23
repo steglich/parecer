@@ -44,16 +44,16 @@ O usuário MUST poder anexar até 5 arquivos PDF à consulta por um botão "Anex
 - **THEN** a tela mostra "O texto dos PDFs anexados é enviado ao provedor de IA configurado."
 
 #### Scenario: Anexos não ficam para a próxima consulta
-- **WHEN** uma consulta com anexos termina com resultado e o usuário altera o texto do pedido
-- **THEN** a lista de anexos fica vazia
+- **WHEN** uma consulta com anexos mostra as fontes
+- **THEN** a lista de anexos do formulário fica vazia, e os PDFs seguem como fontes da conversa
 
 #### Scenario: PDF anexado para a próxima consulta
 - **WHEN** uma consulta com "a.pdf" termina com resultado, o usuário anexa "b.pdf" e depois altera o texto do pedido
 - **THEN** a lista de anexos mostra só "b.pdf"
 
 #### Scenario: Consulta cancelada antes do resultado
-- **WHEN** uma consulta com anexos é cancelada durante a coleta e o usuário altera o texto do pedido
-- **THEN** a lista de anexos fica vazia
+- **WHEN** uma consulta com anexos é cancelada durante a coleta
+- **THEN** os anexos voltam ao formulário junto com o texto
 
 #### Scenario: Ativo não identificado
 - **WHEN** uma consulta com anexos termina sem identificar o ativo e o usuário corrige o texto
@@ -138,7 +138,7 @@ O sistema MUST executar apenas uma consulta por vez. Enquanto uma consulta estiv
 
 #### Scenario: Fim da consulta
 - **WHEN** a consulta termina, falha ou é cancelada
-- **THEN** os campos do formulário voltam a ficar habilitados, com os valores digitados
+- **THEN** os campos do formulário voltam a ficar habilitados, vazios se as fontes foram mostradas, ou com o texto e os anexos enviados se não foram
 
 ### Requirement: Análise exibida com segurança
 O texto da análise MUST ser exibido como Markdown formatado. Qualquer HTML ou script presente no texto recebido MUST ser neutralizado antes da exibição.
@@ -170,7 +170,7 @@ O usuário MUST poder cancelar a consulta em qualquer etapa, inclusive durante u
 - **THEN** o resultado da busca de dados continua no cache e a consulta não aparece no histórico
 
 ### Requirement: Painel de referências
-Quando houver um resultado na tela, as fontes MUST aparecer em um painel "Referências" à direita da análise, com a quantidade de fontes. O painel MUST ter rolagem própria e MUST aparecer tanto na tela de Pesquisa quanto em uma pesquisa aberta do histórico. Sem resultado na tela, o painel MUST NOT aparecer.
+Quando houver um resultado na tela, as fontes MUST aparecer em um painel "Referências" à direita da análise, com a quantidade de fontes. Em uma conversa, o painel MUST mostrar as fontes de uma resposta por vez, começando pela mais recente, e indicar de qual pergunta são. O painel MUST ter rolagem própria e MUST aparecer tanto na tela de Pesquisa quanto em uma pesquisa aberta do histórico. Sem resultado na tela, o painel MUST NOT aparecer.
 
 #### Scenario: Conferir uma fonte durante a leitura
 - **WHEN** o usuário está no meio de uma análise longa e rola o painel "Referências"
@@ -187,6 +187,14 @@ Quando houver um resultado na tela, as fontes MUST aparecer em um painel "Refer�
 #### Scenario: Janela no tamanho mínimo
 - **WHEN** a janela está em 800x560 com o painel aberto
 - **THEN** o menu, a análise e o painel aparecem lado a lado, sem rolagem horizontal na janela
+
+#### Scenario: Fontes de uma resposta anterior
+- **WHEN** a conversa tem duas respostas e o usuário aciona "Ver referências" na primeira
+- **THEN** o painel abre, se estiver escondido, com as fontes e os números citados na primeira resposta
+
+#### Scenario: Nova resposta
+- **WHEN** as fontes de uma nova pergunta chegam
+- **THEN** o painel passa a mostrar as fontes da nova resposta
 
 ### Requirement: Esconder e mostrar as referências
 O usuário MUST poder esconder e mostrar o painel "Referências" por um botão, com mouse ou teclado. Escondido, o painel MUST ceder seu espaço à análise e deixar visíveis o botão para mostrá-lo e a quantidade de fontes. A escolha MUST valer para os próximos resultados e continuar depois de fechar o aplicativo. Na primeira abertura, o painel MUST estar visível.
@@ -215,7 +223,7 @@ Na tela de Pesquisa, o formulário MUST ficar em um painel fixo no rodapé da á
 - **THEN** o botão "Pesquisar" continua visível e a área do resultado ainda pode ser lida e rolada
 
 ### Requirement: Pedido exibido com o resultado
-O pedido do usuário MUST aparecer em um balão acima do resultado, alinhado à direita, com o texto enviado. Assim que o pedido for interpretado, o balão MUST mostrar também o código, o tipo e as buscas escolhidas. O balão MUST mostrar o pedido enviado, mesmo que o usuário altere o formulário depois. O texto do usuário MUST ser exibido como texto simples.
+Cada pedido da conversa MUST aparecer em um balão acima da sua resposta, alinhado à direita, com o texto enviado. Assim que o pedido for interpretado, o balão MUST mostrar também o código, o tipo e as buscas escolhidas. O balão MUST mostrar o pedido enviado, mesmo que o usuário altere o formulário depois. O texto do usuário MUST ser exibido como texto simples.
 
 #### Scenario: Consulta com pergunta
 - **WHEN** o usuário envia "Como estão os dividendos de PETR4?"
@@ -236,6 +244,10 @@ O pedido do usuário MUST aparecer em um balão acima do resultado, alinhado à 
 #### Scenario: Pesquisa gravada antes desta versão
 - **WHEN** o usuário abre uma pesquisa antiga, sem registro das buscas escolhidas
 - **THEN** o balão mostra a pergunta, o código e o tipo, sem citar buscas
+
+#### Scenario: Conversa com três perguntas
+- **WHEN** a conversa tem três perguntas
+- **THEN** a tela mostra três balões, cada um seguido da sua resposta, na ordem em que foram enviados
 
 ### Requirement: Etapa sempre visível
 Durante a consulta, o texto da etapa atual MUST aparecer junto do formulário e MUST continuar visível em qualquer posição de rolagem do resultado.

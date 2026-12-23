@@ -145,7 +145,7 @@ Cada item do menu MUST mostrar um ícone ao lado do nome. O ícone MUST NOT subs
 - **THEN** "Pesquisa", "Histórico" e "Configurações" aparecem no menu, cada um com seu ícone e seu nome
 
 ### Requirement: Pesquisas recentes no menu
-O menu MUST mostrar, sob o título "Recentes", até 20 pesquisas do histórico, da mais recente para a mais antiga, com o código do ativo e a data. O bloco MUST ter rolagem própria, sem deslocar os itens do menu. Clicar em uma pesquisa MUST abrir seu resultado gravado, sem fazer uma nova consulta.
+O menu MUST mostrar, sob o título "Recentes", até 20 conversas do histórico, da mais recente para a mais antiga, com o código do ativo e a data da última resposta. O bloco MUST ter rolagem própria, sem deslocar os itens do menu. Clicar em uma conversa MUST abrir suas perguntas e respostas gravadas, sem fazer uma nova consulta.
 
 #### Scenario: Abrir uma pesquisa recente
 - **WHEN** o usuário está em Configurações e clica em "PETR4" no bloco "Recentes"
@@ -166,6 +166,10 @@ O menu MUST mostrar, sob o título "Recentes", até 20 pesquisas do histórico, 
 #### Scenario: Falha ao ler o histórico
 - **WHEN** o núcleo devolve um erro ao listar o histórico
 - **THEN** o bloco mostra a mensagem do erro e os itens do menu continuam funcionando
+
+#### Scenario: Conversa antiga continuada
+- **WHEN** o usuário continua uma conversa que estava no fim da lista
+- **THEN** ela passa para o topo do bloco, sem aparecer duas vezes
 
 ### Requirement: Pesquisas recentes sempre atualizadas
 O bloco "Recentes" MUST refletir o histórico sem que o usuário precise reabrir o aplicativo ou trocar de tela.

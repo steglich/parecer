@@ -50,6 +50,10 @@ O prompt MUST conter as fontes numeradas, cada uma com tipo, título, origem, da
 - **WHEN** a busca de notícias foi dispensada pela interpretação
 - **THEN** o prompt informa que as notícias não foram buscadas, fora do bloco "Não foi possível coletar"
 
+#### Scenario: Continuação de uma conversa
+- **WHEN** o prompt é montado para a terceira pergunta de uma conversa
+- **THEN** a mensagem `user` traz as duas perguntas e respostas anteriores em um bloco próprio, sem os números de citação antigos
+
 ### Requirement: Análise em português
 O prompt MUST instruir a IA a responder em português do Brasil, em formato Markdown, com números no padrão brasileiro.
 
@@ -157,3 +161,18 @@ O sistema MUST marcar a análise como concluída somente quando o provedor sinal
 #### Scenario: Última linha sem quebra
 - **WHEN** a última linha da resposta traz um trecho de texto e a conexão encerra sem quebra de linha no fim
 - **THEN** o trecho faz parte do texto da análise
+
+### Requirement: Conversa anterior como contexto
+Em uma continuação, o prompt MUST incluir até 5 perguntas e respostas anteriores, as mais recentes, com até 4.000 caracteres por resposta. A mensagem `system` MUST instruir a IA a usar esse bloco só para entender a pergunta, e a tirar números e fatos somente das fontes numeradas.
+
+#### Scenario: Dado presente só na resposta anterior
+- **WHEN** a pergunta se refere a um número citado antes
+- **THEN** a instrução enviada manda conferir o número nas fontes numeradas e citar a fonte atual
+
+#### Scenario: Conversa com oito perguntas
+- **WHEN** o prompt é montado para a nona pergunta
+- **THEN** só as 5 perguntas e respostas mais recentes são enviadas
+
+#### Scenario: Primeira pergunta
+- **WHEN** a consulta começa uma conversa
+- **THEN** o prompt não tem o bloco de conversa anterior
